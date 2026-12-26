@@ -128,6 +128,17 @@ export interface ISetting extends Document {
   featuredBannerPrice: number;
   soloTitle: string;
   soloSubtitle: string;
+  pricingConfig?: {
+    defaultBasePerNight: number;
+    adultMultiplier: number;
+    childMultiplier: number;
+    seniorMultiplier: number;
+    infantMultiplier: number;
+    hotelMarkupPercent: number;
+    activityMarkupPercent: number;
+    transferMarkupPercent: number;
+    taxPercent: number;
+  };
 }
 
 const SettingSchema = new Schema<ISetting>(
@@ -149,6 +160,17 @@ const SettingSchema = new Schema<ISetting>(
     featuredBannerPrice: { type: Number, default: 62983 },
     soloTitle: { type: String, default: "Discover the World, specially curated for you!" },
     soloSubtitle: { type: String, default: "Make the best of your solo journey with NIMO-Travels curated packages." },
+    pricingConfig: {
+      defaultBasePerNight: { type: Number, default: 0 },
+      adultMultiplier: { type: Number, default: 1 },
+      childMultiplier: { type: Number, default: 0.5 },
+      seniorMultiplier: { type: Number, default: 0.85 },
+      infantMultiplier: { type: Number, default: 0 },
+      hotelMarkupPercent: { type: Number, default: 10 },
+      activityMarkupPercent: { type: Number, default: 10 },
+      transferMarkupPercent: { type: Number, default: 10 },
+      taxPercent: { type: Number, default: 5 },
+    },
   },
   { timestamps: true }
 );
