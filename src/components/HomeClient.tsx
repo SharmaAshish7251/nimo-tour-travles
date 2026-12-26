@@ -283,7 +283,7 @@ export function HomeClient({ data }: HomeProps) {
           <div className="absolute inset-0 bg-gradient-to-r from-navy/95 via-navy/65 to-transparent" />
           <div className="absolute inset-y-0 left-0 flex flex-col justify-center p-8 text-white sm:p-12">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
-              Vacay Thrills Special
+              NIMO-Travels Special
             </p>
             <h2 className="mt-2 text-4xl font-extrabold tracking-tight sm:text-5xl">
               SINGAPORE
@@ -423,12 +423,12 @@ export function HomeClient({ data }: HomeProps) {
         </div>
       </section>
 
-      {/* 8. VACAY THRILLS SPECIAL PACKAGES (3x3 Compact Grid) */}
+      {/* 8. NIMO-Travels SPECIAL PACKAGES (3x3 Compact Grid) */}
       <section className="container-vt py-12">
         <div className="card-vt p-6 sm:p-8">
           <div className="mb-6 flex items-end justify-between">
             <div>
-              <h2 className="text-2xl font-extrabold text-navy">Vacay Thrills Special Packages</h2>
+              <h2 className="text-2xl font-extrabold text-navy">NIMO-Travels Special Packages</h2>
               <p className="mt-1 text-sm text-muted">Hand-crafted itineraries with verified stays and unbeatable value.</p>
             </div>
             <Link href="/packages" className="text-sm font-semibold text-primary hover:underline">View All →</Link>
@@ -619,10 +619,10 @@ export function HomeClient({ data }: HomeProps) {
         </div>
       </section>
 
-      {/* 13. WHY CHOOSE VACAY THRILLS (uses exact Figma SVGs!) */}
+      {/* 13. WHY CHOOSE NIMO-Travels (uses exact Figma SVGs!) */}
       <section className="container-vt py-12">
         <h2 className="text-2xl font-extrabold text-navy md:text-[28px]">
-          Why Choose <span className="rounded-lg bg-primary px-3 py-0.5 text-white">Vacay Thrills</span>
+          Why Choose <span className="rounded-lg bg-primary px-3 py-0.5 text-white">NIMO-Travels</span>
         </h2>
         <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {[

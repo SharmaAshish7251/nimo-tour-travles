@@ -1,4 +1,4 @@
-# Vacay Thrills — Professional Admin Panel Plan
+# NIMO-Travels — Professional Admin Panel Plan
 
 > Inspired by leading tour operator platforms (**Tourwriter**, **Sembark**, **TourSoft**, **Seatsy**, **mTrip**).  
 > Follows [AGENTS.md](../AGENTS.md): null safety & fallbacks, desktop/tablet/mobile responsive, **Font Awesome icons only**, plans stored in `/plans/`.

@@ -1,6 +1,6 @@
 # AGENTS.md — Project Rules & Conventions
 
-This file defines mandatory rules for all AI agents and contributors working on **Vacay Thrills** (`Tour & Travles`). Follow every rule below without exception.
+This file defines mandatory rules for all AI agents and contributors working on **NIMO-Travels** (`Tour & Travles`). Follow every rule below without exception.
 
 ---
 

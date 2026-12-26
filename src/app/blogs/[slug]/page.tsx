@@ -66,7 +66,7 @@ export default async function BlogDetailPage({
             <h2 className="text-lg font-bold text-navy">Quick Travel Highlights</h2>
             <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-gray-600">
               <li>Plan 4–6 days so you can balance iconic sights with slow local exploration.</li>
-              <li>Pre-book airport transfers and popular skip-the-line passes inside your Vacay Thrills itinerary.</li>
+              <li>Pre-book airport transfers and popular skip-the-line passes inside your NIMO-Travels itinerary.</li>
               <li>Use our interactive Trip Planner to compare hotel options and get an instant custom quote.</li>
             </ul>
           </div>

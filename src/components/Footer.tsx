@@ -48,7 +48,7 @@ export function Footer() {
               <div key={i} className="overflow-hidden rounded-t-2xl">
                 <img
                   src={src}
-                  alt={`Happy Vacay Thrills traveler ${i + 1}`}
+                  alt={`Happy NIMO-Travels traveler ${i + 1}`}
                   className="h-44 w-full object-cover transition duration-300 hover:scale-105"
                 />
               </div>
@@ -60,13 +60,13 @@ export function Footer() {
       {/* Main Footer Columns */}
       <div className="container-vt py-14">
         <Link href="/" className="inline-flex items-center gap-2.5">
-          <img src="/svg/figma/logo_mark.svg" alt="Vacay Thrills" className="h-7 w-auto" />
+          <img src="/svg/figma/logo_mark.svg" alt="NIMO-Travels" className="h-7 w-auto" />
           <span className="text-2xl font-extrabold">
-            Vacay <span className="text-primary">Thrills</span>
+            NIMO-<span className="text-primary">Travels</span>
           </span>
         </Link>
         <p className="mt-4 max-w-4xl text-sm leading-relaxed text-white/65">
-          Vacay Thrills is India&apos;s leading online travel company that delivers tailor-made
+          NIMO-Travels is India&apos;s leading online travel company that delivers tailor-made
           international holidays. Our intelligent trip planner and curated package engine let
           travelers build itineraries completely suited to their vibe and budget—saving time with
           instant clarity, 24×7 concierge support, and trusted global partners.
@@ -74,7 +74,7 @@ export function Footer() {
 
         <div className="mt-12 grid grid-cols-2 gap-8 border-t border-navy-border pt-10 md:grid-cols-4">
           <div>
-            <h4 className="mb-4 text-sm font-bold text-white">Vacay Thrills</h4>
+            <h4 className="mb-4 text-sm font-bold text-white">NIMO-Travels</h4>
             <ul className="space-y-2.5 text-sm text-white/65">
               <li><Link href="/about" className="hover:text-primary">About Us</Link></li>
               <li><Link href="/blogs" className="hover:text-primary">Travelogs</Link></li>
@@ -127,14 +127,14 @@ export function Footer() {
               </li>
               <li className="flex items-center gap-2.5">
                 <FontAwesomeIcon icon={faEnvelope} className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                <span>info@vacaythrills.com</span>
+                <span>info@nimotravels.com</span>
               </li>
             </ul>
           </div>
         </div>
 
         <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-navy-border pt-6 text-xs text-white/50 sm:flex-row">
-          <p>© Copyright Vacay Thrills 2025, All Rights Reserved.</p>
+          <p>© Copyright NIMO-Travels 2025, All Rights Reserved.</p>
           <div className="flex gap-4">
             <Link href="/faqs" className="hover:text-white">Terms Of Use</Link>
             <span>|</span>

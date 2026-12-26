@@ -52,7 +52,7 @@ import {
 
 async function seed() {
   await connectDB();
-  console.log("Connected to MongoDB. Seeding Vacay Thrills...");
+  console.log("Connected to MongoDB. Seeding NIMO-Travels...");
 
   // 1. Users (admin, agent, customer)
   const adminHash = await bcrypt.hash("Admin@123", 10);
@@ -60,13 +60,13 @@ async function seed() {
   const userHash = await bcrypt.hash("User@123", 10);
 
   await User.findOneAndUpdate(
-    { email: "admin@vacaythrills.com" },
-    { name: "Vacay Admin", email: "admin@vacaythrills.com", passwordHash: adminHash, role: "admin", phone: "+91 98765 00001" },
+    { email: "admin@nimotravels.com" },
+    { name: "NIMO Admin", email: "admin@nimotravels.com", passwordHash: adminHash, role: "admin", phone: "+91 98765 00001" },
     { upsert: true, new: true }
   );
   await User.findOneAndUpdate(
-    { email: "agent@vacaythrills.com" },
-    { name: "Priya Mehta", email: "agent@vacaythrills.com", passwordHash: agentHash, role: "agent", phone: "+91 98765 00002" },
+    { email: "agent@nimotravels.com" },
+    { name: "Priya Mehta", email: "agent@nimotravels.com", passwordHash: agentHash, role: "agent", phone: "+91 98765 00002" },
     { upsert: true, new: true }
   );
   const customer = await User.findOneAndUpdate(
@@ -155,7 +155,7 @@ async function seed() {
         { country: "Thailand", applicantName: "Meera Khanna", status: "Approved", note: "Visa-free entry confirmed" },
       ],
       insuranceItems: [
-        { provider: "VacayShield Global", policyNumber: "VS-991042", coverageAmount: "$100,000", validFrom: "2025-07-12", validTo: "2025-07-18", status: "Active" },
+        { provider: "NIMOShield Global", policyNumber: "VS-991042", coverageAmount: "$100,000", validFrom: "2025-07-12", validTo: "2025-07-18", status: "Active" },
       ],
       communication: [
         { id: "m1", senderName: "Priya Mehta", senderRole: "agent", message: "Welcome aboard! Your Krabi & Phuket vouchers are confirmed and ready.", createdAt: "2025-06-20 11:00" },
@@ -203,8 +203,8 @@ async function seed() {
 
   console.log("✅ Seed completed successfully!");
   console.log("Demo accounts:");
-  console.log("  Admin:    admin@vacaythrills.com / Admin@123");
-  console.log("  Agent:    agent@vacaythrills.com / Agent@123");
+  console.log("  Admin:    admin@nimotravels.com / Admin@123");
+  console.log("  Agent:    agent@nimotravels.com / Agent@123");
   console.log("  Customer: ajay@example.com / User@123");
   process.exit(0);
 }

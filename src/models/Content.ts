@@ -21,7 +21,7 @@ const BlogSchema = new Schema<IBlog>(
     content: { type: String, default: "" },
     coverImage: { type: String, required: true },
     category: { type: String, default: "Travel Tips" },
-    authorName: { type: String, default: "Vacay Thrills Editorial" },
+    authorName: { type: String, default: "NIMO-Travels Editorial" },
     readingTimeMin: { type: Number, default: 5 },
     publishedAt: { type: String, default: "June 15, 2025" },
     status: { type: String, enum: ["draft", "published"], default: "published" },
@@ -133,9 +133,9 @@ export interface ISetting extends Document {
 const SettingSchema = new Schema<ISetting>(
   {
     key: { type: String, unique: true, default: "global" },
-    brandName: { type: String, default: "Vacay Thrills" },
+    brandName: { type: String, default: "NIMO-Travels" },
     tagline: { type: String, default: "Discover the World, Effortlessly!" },
-    contactEmail: { type: String, default: "info@vacaythrills.com" },
+    contactEmail: { type: String, default: "info@nimotravels.com" },
     contactPhone: { type: String, default: "+91 12345 78901" },
     address: { type: String, default: "New Delhi, India" },
     baseCurrency: { type: String, default: "INR" },
@@ -148,7 +148,7 @@ const SettingSchema = new Schema<ISetting>(
     featuredBannerSubtitle: { type: String, default: "THE HEART OF UNEXPLORED HIDDEN GEMS" },
     featuredBannerPrice: { type: Number, default: 62983 },
     soloTitle: { type: String, default: "Discover the World, specially curated for you!" },
-    soloSubtitle: { type: String, default: "Make the best of your solo journey with Vacay Thrills curated packages." },
+    soloSubtitle: { type: String, default: "Make the best of your solo journey with NIMO-Travels curated packages." },
   },
   { timestamps: true }
 );

@@ -294,10 +294,10 @@ export default function AdminPage() {
     <>
       <div className="flex items-center justify-between border-b border-navy-border px-5 py-5">
         <div className="flex items-center gap-2.5">
-          <img src="/svg/figma/logo_mark.svg" alt="Vacay Thrills" className="h-7 w-auto" />
+          <img src="/svg/figma/logo_mark.svg" alt="NIMO-Travels" className="h-7 w-auto" />
           <div>
             <p className="text-base font-extrabold leading-tight">
-              Vacay <span className="text-primary">Thrills</span>
+              NIMO-<span className="text-primary">Travels</span>
             </p>
             <p className="text-[10px] uppercase tracking-wider text-white/50">Operations Hub</p>
           </div>
@@ -714,8 +714,12 @@ export default function AdminPage() {
                           </thead>
                           <tbody className="divide-y divide-[#f0f2f7]">
                             {filteredEnquiries.map((e) => (
-                              <tr key={e._id || e.referenceCode} className="hover:bg-peach/20">
-                                <td className="px-5 py-3.5 font-mono font-bold text-primary">{e.referenceCode}</td>
+                              <tr
+                                key={e._id || e.referenceCode}
+                                onClick={() => setSelectedEnq({ ...e })}
+                                className="cursor-pointer transition hover:bg-peach/20"
+                              >
+                                <td className="px-5 py-3.5 font-mono font-bold text-primary underline decoration-primary/40 underline-offset-2">{e.referenceCode}</td>
                                 <td className="px-5 py-3.5">
                                   <p className="font-bold text-navy">{e.customerName}</p>
                                   <p className="text-[11px] text-muted">{e.customerEmail}</p>
@@ -828,8 +832,12 @@ export default function AdminPage() {
                         {filteredBookings.map((b) => {
                           const balance = Math.max(0, (Number(b.totalPriceBase) || 0) - (Number(b.paidAmountBase) || 0));
                           return (
-                            <tr key={b._id || b.referenceCode} className="hover:bg-peach/20">
-                              <td className="px-5 py-3.5 font-mono font-bold text-primary">{b.referenceCode}</td>
+                            <tr
+                              key={b._id || b.referenceCode}
+                              onClick={() => setSelectedBk({ ...b })}
+                              className="cursor-pointer transition hover:bg-peach/20"
+                            >
+                              <td className="px-5 py-3.5 font-mono font-bold text-primary underline decoration-primary/40 underline-offset-2">{b.referenceCode}</td>
                               <td className="px-5 py-3.5">
                                 <p className="font-bold text-navy">{b.customerName}</p>
                                 <p className="text-[11px] text-muted">{b.customerEmail}</p>
@@ -862,7 +870,7 @@ export default function AdminPage() {
                               <td className="px-5 py-3.5 text-right">
                                 <button
                                   type="button"
-                                  onClick={() => setSelectedBk({ ...b })}
+                                  onClick={(ev) => { ev.stopPropagation(); setSelectedBk({ ...b }); }}
                                   className="rounded-full bg-navy px-3.5 py-1.5 text-[11px] font-bold text-white hover:bg-primary"
                                 >
                                   Manage
@@ -1095,7 +1103,7 @@ export default function AdminPage() {
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                       <label htmlFor="set-brand" className="mb-1 block text-xs font-bold text-navy">Brand Name</label>
-                      <input id="set-brand" defaultValue="Vacay Thrills" className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm" />
+                      <input id="set-brand" defaultValue="NIMO-Travels" className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm" />
                     </div>
                     <div>
                       <label htmlFor="set-currency" className="mb-1 block text-xs font-bold text-navy">Base Currency</label>
@@ -1103,7 +1111,7 @@ export default function AdminPage() {
                     </div>
                     <div>
                       <label htmlFor="set-email" className="mb-1 block text-xs font-bold text-navy">Support Email</label>
-                      <input id="set-email" defaultValue="info@vacaythrills.com" className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm" />
+                      <input id="set-email" defaultValue="info@nimotravels.com" className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm" />
                     </div>
                     <div>
                       <label htmlFor="set-phone" className="mb-1 block text-xs font-bold text-navy">Support Phone</label>
@@ -1126,52 +1134,169 @@ export default function AdminPage() {
         </main>
       </div>
 
-      {/* ========== SLIDE-OVER DRAWER: ENQUIRY CRM ========== */}
+      {/* ========== SLIDE-OVER DRAWER: ENQUIRY CRM & FULL DETAILS ========== */}
       {selectedEnq && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/45">
-          <div className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/45" onClick={() => setSelectedEnq(null)}>
+          <div
+            className="flex h-full w-full max-w-lg flex-col bg-white shadow-2xl"
+            onClick={(ev) => ev.stopPropagation()}
+          >
             <div className="flex items-center justify-between bg-navy px-6 py-4 text-white">
-              <div>
-                <p className="font-mono text-[10px] font-bold text-primary">{selectedEnq.referenceCode}</p>
-                <h3 className="text-base font-bold">Manage Enquiry</h3>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-[10px] font-bold text-primary">{selectedEnq.referenceCode}</span>
+                  <span className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase ${ENQUIRY_STATUS_STYLE[selectedEnq.status] || ENQUIRY_STATUS_STYLE.pending}`}>
+                    {selectedEnq.status}
+                  </span>
+                  {selectedEnq.source && (
+                    <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-white/80">
+                      {String(selectedEnq.source).replace(/_/g, " ")}
+                    </span>
+                  )}
+                </div>
+                <h3 className="mt-1 text-base font-bold">Enquiry Details &amp; CRM</h3>
               </div>
               <button type="button" onClick={() => setSelectedEnq(null)} aria-label="Close drawer" className="rounded-full p-1 hover:bg-white/10">
                 <FontAwesomeIcon icon={faXmark} className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
-            <div className="flex-1 space-y-4 overflow-y-auto p-6 text-sm">
-              <div>
-                <p className="text-lg font-extrabold text-navy">{selectedEnq.title}</p>
-                <p className="text-xs text-muted">{selectedEnq.customerName} • {selectedEnq.customerEmail}</p>
-                {selectedEnq.message && (
-                  <p className="mt-2 rounded-xl bg-peach/40 p-3 text-xs text-gray-700">{selectedEnq.message}</p>
+
+            <div className="flex-1 space-y-5 overflow-y-auto p-6 text-sm">
+              {/* Trip Summary Card */}
+              <div className="overflow-hidden rounded-2xl border border-[#eceef4]">
+                {selectedEnq.coverImage && (
+                  <img
+                    src={selectedEnq.coverImage}
+                    alt={selectedEnq.title || "Enquiry"}
+                    className="h-32 w-full object-cover"
+                  />
                 )}
+                <div className="p-4">
+                  <p className="text-base font-extrabold text-navy">{selectedEnq.title || "Untitled Enquiry"}</p>
+                  {(selectedEnq.subtitle || selectedEnq.routeSummary || selectedEnq.destination) && (
+                    <p className="mt-0.5 text-xs text-muted">
+                      {selectedEnq.subtitle || selectedEnq.routeSummary || selectedEnq.destination}
+                    </p>
+                  )}
+                  <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] font-medium text-gray-600">
+                    <span>
+                      <FontAwesomeIcon icon={faCalendarDays} className="mr-1 h-3 w-3 text-primary" aria-hidden="true" />
+                      {selectedEnq.startDate || "Flexible"} → {selectedEnq.endDate || "Flexible"} ({selectedEnq.nights ?? 4}N/{selectedEnq.days ?? 5}D)
+                    </span>
+                    <span>
+                      <FontAwesomeIcon icon={faUsers} className="mr-1 h-3 w-3 text-primary" aria-hidden="true" />
+                      {selectedEnq.pax?.adults ?? 2} Adults
+                      {(selectedEnq.pax?.children ?? 0) > 0 ? `, ${selectedEnq.pax.children} Child` : ""}
+                      {(selectedEnq.pax?.infants ?? 0) > 0 ? `, ${selectedEnq.pax.infants} Infant` : ""}
+                      {(selectedEnq.pax?.seniorCitizens ?? 0) > 0 ? `, ${selectedEnq.pax.seniorCitizens} Senior` : ""}
+                    </span>
+                  </div>
+                </div>
               </div>
-              <div>
-                <label htmlFor="enq-status" className="mb-1 block text-xs font-bold text-navy">Pipeline Stage</label>
-                <select id="enq-status" value={selectedEnq.status} onChange={(e) => setSelectedEnq({ ...selectedEnq, status: e.target.value })} className="w-full rounded-xl border border-[#e3e6ee] bg-white px-3.5 py-2.5 text-sm">
-                  <option value="pending">Pending</option>
-                  <option value="quoted">Quoted</option>
-                  <option value="approved">Approved</option>
-                  <option value="converted">Converted</option>
-                  <option value="closed">Closed</option>
-                </select>
+
+              {/* Customer Information */}
+              <div className="rounded-2xl border border-[#eceef4] bg-[#f8f9fc] p-4 text-xs">
+                <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted">Customer Information</p>
+                <p className="text-sm font-bold text-navy">{selectedEnq.customerName || "Guest"}</p>
+                <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-gray-600">
+                  <a href={`mailto:${selectedEnq.customerEmail || ""}`} className="font-medium text-blue-600 hover:underline">
+                    {selectedEnq.customerEmail || "No email"}
+                  </a>
+                  {selectedEnq.customerPhone ? (
+                    <a href={`tel:${selectedEnq.customerPhone}`} className="font-medium text-primary hover:underline">
+                      {selectedEnq.customerPhone}
+                    </a>
+                  ) : (
+                    <span className="text-muted">No phone provided</span>
+                  )}
+                </div>
               </div>
-              <div>
-                <label htmlFor="enq-quote" className="mb-1 block text-xs font-bold text-navy">Quoted Price (INR)</label>
-                <input id="enq-quote" type="number" min={0} value={selectedEnq.quotedPriceBase ?? 0} onChange={(e) => setSelectedEnq({ ...selectedEnq, quotedPriceBase: Number(e.target.value) || 0 })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm" />
+
+              {/* Message / Requirements */}
+              <div className="rounded-2xl border border-primary/20 bg-peach/45 p-4">
+                <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-primary">Customer Message &amp; Requirements</p>
+                <p className="text-xs leading-relaxed text-gray-800">
+                  {selectedEnq.message || "No additional notes or preferences submitted."}
+                </p>
               </div>
-              <div>
-                <label htmlFor="enq-agent" className="mb-1 block text-xs font-bold text-navy">Assigned Travel Agent</label>
-                <input id="enq-agent" value={selectedEnq.assignedAgentName ?? ""} onChange={(e) => setSelectedEnq({ ...selectedEnq, assignedAgentName: e.target.value })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm" />
+
+              {/* Quote & Sub-item Snapshot */}
+              <div className="grid grid-cols-3 gap-2.5 text-center text-xs">
+                <div className="rounded-xl border border-[#eceef4] p-3">
+                  <p className="text-sm font-extrabold text-primary">
+                    {formatPrice(Number(selectedEnq.quotedPriceBase) || 0, currency)}
+                  </p>
+                  <p className="text-[10px] text-muted">Total Quote</p>
+                </div>
+                <div className="rounded-xl border border-[#eceef4] p-3">
+                  <p className="text-sm font-extrabold text-navy">
+                    {(selectedEnq.travellers ?? []).length}
+                  </p>
+                  <p className="text-[10px] text-muted">Travellers</p>
+                </div>
+                <div className="rounded-xl border border-[#eceef4] p-3">
+                  <p className="text-sm font-extrabold text-navy">
+                    {(selectedEnq.communication ?? []).length}
+                  </p>
+                  <p className="text-[10px] text-muted">Messages</p>
+                </div>
               </div>
+
+              {/* Communication Preview */}
+              {(selectedEnq.communication ?? []).length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-navy">Recent Communication</p>
+                  {selectedEnq.communication.slice(-3).map((m: any, i: number) => (
+                    <div key={i} className="rounded-xl border border-[#eceef4] bg-[#fafbfe] p-3 text-xs">
+                      <div className="flex justify-between text-[10px] text-muted">
+                        <strong className="text-navy">{m?.senderName ?? "Agent"}</strong>
+                        <span>{m?.createdAt ?? ""}</span>
+                      </div>
+                      <p className="mt-1 text-gray-700">{m?.message ?? ""}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* CRM Update Controls */}
+              <div className="space-y-3 border-t border-[#eceef4] pt-4">
+                <p className="text-xs font-bold uppercase tracking-wider text-muted">Update CRM &amp; Quote</p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="enq-status" className="mb-1 block text-xs font-bold text-navy">Pipeline Stage</label>
+                    <select id="enq-status" value={selectedEnq.status} onChange={(e) => setSelectedEnq({ ...selectedEnq, status: e.target.value })} className="w-full rounded-xl border border-[#e3e6ee] bg-white px-3.5 py-2 text-sm outline-none focus:border-primary">
+                      <option value="pending">Pending</option>
+                      <option value="quoted">Quoted</option>
+                      <option value="approved">Approved</option>
+                      <option value="converted">Converted</option>
+                      <option value="closed">Closed</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="enq-quote" className="mb-1 block text-xs font-bold text-navy">Quoted Price (INR)</label>
+                    <input id="enq-quote" type="number" min={0} value={selectedEnq.quotedPriceBase ?? 0} onChange={(e) => setSelectedEnq({ ...selectedEnq, quotedPriceBase: Number(e.target.value) || 0 })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-sm outline-none focus:border-primary" />
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="enq-agent" className="mb-1 block text-xs font-bold text-navy">Assigned Travel Agent</label>
+                  <input id="enq-agent" value={selectedEnq.assignedAgentName ?? ""} onChange={(e) => setSelectedEnq({ ...selectedEnq, assignedAgentName: e.target.value })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-sm outline-none focus:border-primary" />
+                </div>
+              </div>
+
+              {selectedEnq.status === "converted" && (
+                <div className="flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 px-3.5 py-2.5 text-xs font-semibold text-green-800">
+                  <FontAwesomeIcon icon={faCircleCheck} className="h-4 w-4 text-green-600" aria-hidden="true" />
+                  This enquiry has already been converted to a confirmed booking.
+                </div>
+              )}
             </div>
-            <div className="space-y-2 border-t p-5">
+
+            <div className="space-y-2 border-t bg-[#f8f9fc] p-5">
               <button type="button" onClick={handleSaveEnquiry} className="btn-primary w-full text-xs">
                 Save Enquiry Changes
               </button>
               {selectedEnq.status !== "converted" && selectedEnq._id && (
-                <button type="button" onClick={() => handleConvertEnquiry(selectedEnq._id)} className="w-full rounded-full bg-navy py-2.5 text-xs font-bold text-white hover:bg-navy-soft">
+                <button type="button" onClick={() => handleConvertEnquiry(selectedEnq._id)} className="w-full rounded-full bg-navy py-2.5 text-xs font-bold text-white transition hover:bg-navy-soft">
                   Convert → Confirmed Booking
                 </button>
               )}
@@ -1180,60 +1305,135 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* ========== SLIDE-OVER DRAWER: BOOKING OPS ========== */}
+      {/* ========== SLIDE-OVER DRAWER: BOOKING OPS & FULL DETAILS ========== */}
       {selectedBk && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/45">
-          <div className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/45" onClick={() => setSelectedBk(null)}>
+          <div
+            className="flex h-full w-full max-w-lg flex-col bg-white shadow-2xl"
+            onClick={(ev) => ev.stopPropagation()}
+          >
             <div className="flex items-center justify-between bg-navy px-6 py-4 text-white">
               <div>
                 <p className="font-mono text-[10px] font-bold text-primary">{selectedBk.referenceCode}</p>
-                <h3 className="text-base font-bold">Booking Operations</h3>
+                <h3 className="text-base font-bold">Booking Details &amp; Operations</h3>
               </div>
               <button type="button" onClick={() => setSelectedBk(null)} aria-label="Close drawer" className="rounded-full p-1 hover:bg-white/10">
                 <FontAwesomeIcon icon={faXmark} className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
-            <div className="flex-1 space-y-4 overflow-y-auto p-6 text-sm">
-              <div>
-                <p className="text-lg font-extrabold text-navy">{selectedBk.title}</p>
-                <p className="text-xs text-muted">{selectedBk.customerName} • {selectedBk.startDate} → {selectedBk.endDate}</p>
+            <div className="flex-1 space-y-5 overflow-y-auto p-6 text-sm">
+              {/* Header Card */}
+              <div className="overflow-hidden rounded-2xl border border-[#eceef4]">
+                <img
+                  src={selectedBk.coverImage || "/images/figma/raw_20.png"}
+                  alt={selectedBk.title || "Booking"}
+                  className="h-36 w-full object-cover"
+                />
+                <div className="p-4">
+                  <p className="text-base font-extrabold text-navy">{selectedBk.title}</p>
+                  {selectedBk.routeSummary && (
+                    <p className="mt-0.5 text-xs text-muted">{selectedBk.routeSummary}</p>
+                  )}
+                  <div className="mt-2 flex flex-wrap gap-3 text-[11px] font-medium text-gray-600">
+                    <span>
+                      <FontAwesomeIcon icon={faCalendarDays} className="mr-1 h-3 w-3 text-primary" aria-hidden="true" />
+                      {selectedBk.startDate || "TBD"} → {selectedBk.endDate || "TBD"} ({selectedBk.nights ?? 4}N/{selectedBk.days ?? 5}D)
+                    </span>
+                    <span>
+                      <FontAwesomeIcon icon={faUsers} className="mr-1 h-3 w-3 text-primary" aria-hidden="true" />
+                      {selectedBk.pax?.adults ?? 2} Adults
+                      {(selectedBk.pax?.children ?? 0) > 0 ? `, ${selectedBk.pax.children} Children` : ""}
+                    </span>
+                  </div>
+                </div>
               </div>
-              <div className="grid grid-cols-2 gap-3 rounded-2xl bg-[#f8f9fc] p-4 text-xs">
+
+              {/* Customer Info */}
+              <div className="rounded-2xl border border-[#eceef4] bg-[#f8f9fc] p-4 text-xs">
+                <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted">Customer Information</p>
+                <p className="text-sm font-bold text-navy">{selectedBk.customerName || "Guest"}</p>
+                <p className="text-gray-600">{selectedBk.customerEmail || "—"}</p>
+                {selectedBk.customerPhone && <p className="text-gray-600">{selectedBk.customerPhone}</p>}
+              </div>
+
+              {/* Financial Summary */}
+              <div className="grid grid-cols-3 gap-2.5 rounded-2xl bg-peach/45 p-4 text-xs">
                 <div>
-                  <p className="text-muted">Total Price</p>
-                  <p className="text-base font-extrabold text-navy">{formatPrice(Number(selectedBk.totalPriceBase) || 0, currency)}</p>
+                  <p className="text-[10px] font-semibold text-muted">Total</p>
+                  <p className="text-sm font-extrabold text-navy">{formatPrice(Number(selectedBk.totalPriceBase) || 0, currency)}</p>
                 </div>
                 <div>
-                  <p className="text-muted">Balance Due</p>
-                  <p className="text-base font-extrabold text-primary">
+                  <p className="text-[10px] font-semibold text-muted">Collected</p>
+                  <p className="text-sm font-extrabold text-green-700">{formatPrice(Number(selectedBk.paidAmountBase) || 0, currency)}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-semibold text-muted">Balance Due</p>
+                  <p className="text-sm font-extrabold text-primary">
                     {formatPrice(Math.max(0, (Number(selectedBk.totalPriceBase) || 0) - (Number(selectedBk.paidAmountBase) || 0)), currency)}
                   </p>
                 </div>
               </div>
-              <div>
-                <label htmlFor="bk-status" className="mb-1 block text-xs font-bold text-navy">Trip Status</label>
-                <select id="bk-status" value={selectedBk.status} onChange={(e) => setSelectedBk({ ...selectedBk, status: e.target.value })} className="w-full rounded-xl border border-[#e3e6ee] bg-white px-3.5 py-2.5 text-sm">
-                  <option value="upcoming">Upcoming</option>
-                  <option value="completed">Completed</option>
-                  <option value="cancelled">Cancelled</option>
-                </select>
+
+              {/* Quick Sub-item Counts */}
+              <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4">
+                {[
+                  { label: "Travellers", count: (selectedBk.travellers ?? []).length },
+                  { label: "Flights", count: (selectedBk.flights ?? []).length },
+                  { label: "Transfers", count: (selectedBk.transfers ?? []).length },
+                  { label: "Visa Items", count: (selectedBk.visaItems ?? []).length },
+                ].map((stat) => (
+                  <div key={stat.label} className="rounded-xl border border-[#eceef4] p-2.5 text-center">
+                    <p className="text-base font-extrabold text-navy">{stat.count}</p>
+                    <p className="text-[10px] text-muted">{stat.label}</p>
+                  </div>
+                ))}
               </div>
-              <div>
-                <label htmlFor="bk-pay-status" className="mb-1 block text-xs font-bold text-navy">Payment Status</label>
-                <select id="bk-pay-status" value={selectedBk.paymentStatus} onChange={(e) => setSelectedBk({ ...selectedBk, paymentStatus: e.target.value })} className="w-full rounded-xl border border-[#e3e6ee] bg-white px-3.5 py-2.5 text-sm">
-                  <option value="unpaid">Unpaid</option>
-                  <option value="partial">Partial</option>
-                  <option value="paid">Paid</option>
-                  <option value="refunded">Refunded</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="bk-paid" className="mb-1 block text-xs font-bold text-navy">Amount Collected (INR)</label>
-                <input id="bk-paid" type="number" min={0} value={selectedBk.paidAmountBase ?? 0} onChange={(e) => setSelectedBk({ ...selectedBk, paidAmountBase: Number(e.target.value) || 0 })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm" />
-              </div>
-              <div>
-                <label htmlFor="bk-agent" className="mb-1 block text-xs font-bold text-navy">Assigned Agent</label>
-                <input id="bk-agent" value={selectedBk.assignedAgentName ?? ""} onChange={(e) => setSelectedBk({ ...selectedBk, assignedAgentName: e.target.value })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm" />
+
+              {/* Travellers Preview */}
+              {(selectedBk.travellers ?? []).length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-bold text-navy">Travellers</p>
+                  {selectedBk.travellers.map((tr: any, i: number) => (
+                    <div key={i} className="flex items-center justify-between rounded-xl border border-[#eceef4] px-3.5 py-2 text-xs">
+                      <span className="font-semibold text-navy">{tr?.fullName ?? "Traveller"}</span>
+                      <span className="text-muted">{tr?.passportNumber ? `Passport: ${tr.passportNumber}` : tr?.type ?? "adult"}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Editable Operations Controls */}
+              <div className="space-y-3 border-t border-[#eceef4] pt-4">
+                <p className="text-xs font-bold uppercase tracking-wider text-muted">Update Status &amp; Payment</p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="bk-status" className="mb-1 block text-xs font-bold text-navy">Trip Status</label>
+                    <select id="bk-status" value={selectedBk.status} onChange={(e) => setSelectedBk({ ...selectedBk, status: e.target.value })} className="w-full rounded-xl border border-[#e3e6ee] bg-white px-3.5 py-2 text-sm">
+                      <option value="upcoming">Upcoming</option>
+                      <option value="completed">Completed</option>
+                      <option value="cancelled">Cancelled</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="bk-pay-status" className="mb-1 block text-xs font-bold text-navy">Payment Status</label>
+                    <select id="bk-pay-status" value={selectedBk.paymentStatus} onChange={(e) => setSelectedBk({ ...selectedBk, paymentStatus: e.target.value })} className="w-full rounded-xl border border-[#e3e6ee] bg-white px-3.5 py-2 text-sm">
+                      <option value="unpaid">Unpaid</option>
+                      <option value="partial">Partial</option>
+                      <option value="paid">Paid</option>
+                      <option value="refunded">Refunded</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="bk-paid" className="mb-1 block text-xs font-bold text-navy">Amount Collected (INR)</label>
+                    <input id="bk-paid" type="number" min={0} value={selectedBk.paidAmountBase ?? 0} onChange={(e) => setSelectedBk({ ...selectedBk, paidAmountBase: Number(e.target.value) || 0 })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-sm" />
+                  </div>
+                  <div>
+                    <label htmlFor="bk-agent" className="mb-1 block text-xs font-bold text-navy">Assigned Agent</label>
+                    <input id="bk-agent" value={selectedBk.assignedAgentName ?? ""} onChange={(e) => setSelectedBk({ ...selectedBk, assignedAgentName: e.target.value })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-sm" />
+                  </div>
+                </div>
               </div>
             </div>
             <div className="border-t p-5">

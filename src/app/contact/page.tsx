@@ -10,25 +10,25 @@ const OFFICES = [
   {
     city: "Delhi",
     address: "Building No. 223, Patparganj Industrial Area, New Delhi - 110092 (India)",
-    email: "info@vacaythrills.com",
+    email: "info@nimotravels.com",
     phone: "+91 12345 78901",
   },
   {
     city: "Bangalore",
     address: "No. 401, 2nd Floor, Prabhat Complex, Opp Bhumika Theater, K G Road, Bangalore - 560009",
-    email: "info@vacaythrills.com",
+    email: "info@nimotravels.com",
     phone: "+91 12345 78901",
   },
   {
     city: "Mumbai",
     address: "Andheri West, Link Road Business Hub, Mumbai - 400053",
-    email: "info@vacaythrills.com",
+    email: "info@nimotravels.com",
     phone: "+91 12345 78901",
   },
   {
     city: "Noida",
     address: "H - 173, Sector -63 Noida, Uttar Pradesh, Near Electronic City Metro - 201301",
-    email: "info@vacaythrills.com",
+    email: "info@nimotravels.com",
     phone: "+91 12345 78901",
   },
 ];
@@ -91,7 +91,7 @@ export default function ContactPage() {
                 <FontAwesomeIcon icon={faEnvelope} className="mt-1 h-4 w-4 text-primary" aria-hidden="true" />
                 <div>
                   <p className="text-xs font-bold text-navy">Email</p>
-                  <p className="text-xs text-gray-600">info@vacaythrills.com</p>
+                  <p className="text-xs text-gray-600">info@nimotravels.com</p>
                 </div>
               </div>
               <div className="flex items-start gap-2.5">

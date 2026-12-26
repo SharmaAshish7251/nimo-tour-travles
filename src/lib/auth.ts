@@ -14,7 +14,7 @@ export interface SessionUser {
 const COOKIE_NAME = "vt_session";
 const getSecret = () =>
   new TextEncoder().encode(
-    process.env.JWT_SECRET || "vacay-thrills-dev-secret-change-in-production-2025"
+    process.env.JWT_SECRET || "nimo-travels-dev-secret-change-in-production-2025"
   );
 
 export async function createSessionToken(user: SessionUser): Promise<string> {

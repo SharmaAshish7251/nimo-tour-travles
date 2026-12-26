@@ -52,7 +52,7 @@ const DEMO_BOOKINGS = [
       { country: "Thailand", applicantName: "Meera Khanna", status: "Approved" },
     ],
     insuranceItems: [
-      { provider: "VacayShield Global", policyNumber: "VS-991042", coverageAmount: "$100,000", status: "Active" },
+      { provider: "NIMOShield Global", policyNumber: "VS-991042", coverageAmount: "$100,000", status: "Active" },
     ],
     communication: [
       { senderName: "Priya Mehta", senderRole: "agent", message: "Welcome aboard! Your Krabi & Phuket vouchers are confirmed.", createdAt: "2025-06-20 11:00" },

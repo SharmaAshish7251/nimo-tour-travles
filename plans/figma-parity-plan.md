@@ -1,6 +1,6 @@
-# Vacay Thrills — Full Figma Parity & Enhancement Plan
+# NIMO-Travels — Full Figma Parity & Enhancement Plan
 
-> **Source Design:** Figma — *Vacay Thrills (`theoverseastours`)*, page `UI UX` (`0:1`), band **`Final - 20/06/2025`**  
+> **Source Design:** Figma — *NIMO-Travels (`theoverseastours`)*, page `UI UX` (`0:1`), band **`Final - 20/06/2025`**  
 > **File Key:** `NLubWoeo38yOcOkXmc9LMp`  
 > **Mandatory Standards:** Follow [AGENTS.md](../AGENTS.md) — strict null safety & fallbacks, desktop/tablet/mobile responsiveness, **Font Awesome icons only**, and zero temporary Figma URLs.
 
@@ -8,7 +8,7 @@
 
 ## Goal
 
-Bring every screen of the Next.js + MongoDB **Vacay Thrills** app from "closely matched" to **pixel-accurate Figma parity** with full interactive polish, real maps, complete assets, and production-grade fallbacks.
+Bring every screen of the Next.js + MongoDB **NIMO-Travels** app from "closely matched" to **pixel-accurate Figma parity** with full interactive polish, real maps, complete assets, and production-grade fallbacks.
 
 ---
 

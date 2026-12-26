@@ -59,12 +59,12 @@ export function AuthModal() {
         <div className="relative hidden md:block">
           <img
             src="/images/figma/raw_20.png"
-            alt="Travel with Vacay Thrills"
+            alt="Travel with NIMO-Travels"
             className="h-full w-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-navy/90 via-navy/35 to-transparent p-8 flex flex-col justify-end text-white">
             <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-              Vacay Thrills
+              NIMO-Travels
             </p>
             <h3 className="mt-1 text-2xl font-bold leading-snug">
               Discover the World, Effortlessly!
@@ -146,13 +146,13 @@ export function AuthModal() {
           {isLogin && (
             <div className="mt-4 rounded-xl bg-peach/70 p-3 text-[11px] text-[#5c3520]">
               <p className="font-semibold">Demo accounts (after npm run seed):</p>
-              <p>Admin: admin@vacaythrills.com / Admin@123</p>
+              <p>Admin: admin@nimotravels.com / Admin@123</p>
               <p>Customer: ajay@example.com / User@123</p>
             </div>
           )}
 
           <p className="mt-5 text-center text-xs text-muted">
-            {isLogin ? "New to Vacay Thrills?" : "Already have an account?"}{" "}
+            {isLogin ? "New to NIMO-Travels?" : "Already have an account?"}{" "}
             <button
               onClick={() => openAuthModal(isLogin ? "signup" : "login")}
               className="font-semibold text-primary hover:underline"

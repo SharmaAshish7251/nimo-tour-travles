@@ -54,16 +54,16 @@ export default function AboutPage() {
           <div className="md:col-span-5 md:flex md:justify-end">
             <img
               src="/images/figma/raw_19.png"
-              alt="About Vacay Thrills"
+              alt="About NIMO-Travels"
               className="h-52 w-full max-w-sm rounded-3xl object-cover shadow-card"
             />
           </div>
         </div>
       </section>
 
-      {/* Why Choose Vacay Thrills (exact Figma SVGs) */}
+      {/* Why Choose NIMO-Travels (exact Figma SVGs) */}
       <section className="container-vt py-16">
-        <h2 className="text-2xl font-extrabold text-navy">Why choose Vacay Thrills</h2>
+        <h2 className="text-2xl font-extrabold text-navy">Why choose NIMO-Travels</h2>
         <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {[
             { icon: "/svg/figma/ticket.svg", stat: "3580+", desc: "You're in control, with free cancellation and payment options to satisfy any plan or budget." },
@@ -133,11 +133,11 @@ export default function AboutPage() {
         </div>
       </section>
 
-      {/* Life @ Vacay Thrills Bento Grid */}
+      {/* Life @ NIMO-Travels Bento Grid */}
       <section className="section-lavender py-16">
         <div className="container-vt">
           <div className="text-center">
-            <h2 className="text-2xl font-extrabold text-navy">Life @ Vacay Thrills</h2>
+            <h2 className="text-2xl font-extrabold text-navy">Life @ NIMO-Travels</h2>
             <p className="mt-1 text-xs text-muted">Where Passion Meets Purpose.</p>
           </div>
           <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

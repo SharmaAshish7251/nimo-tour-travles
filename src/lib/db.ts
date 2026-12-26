@@ -20,7 +20,7 @@ export async function connectDB() {
   if (cached.conn) return cached.conn;
 
   const MONGODB_URI =
-    process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/vacaythrills";
+    process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/NIMO-Travels";
 
   if (!cached.promise) {
     cached.promise = mongoose

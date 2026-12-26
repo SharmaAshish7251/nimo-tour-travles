@@ -37,7 +37,7 @@ export default async function TestimonialsPage() {
           <div className="md:col-span-5 md:flex md:justify-end">
             <img
               src="/images/figma/raw_12.jpeg"
-              alt="Happy Vacay Thrills travelers"
+              alt="Happy NIMO-Travels travelers"
               className="h-52 w-full max-w-sm rounded-3xl object-cover shadow-card"
             />
           </div>

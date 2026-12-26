@@ -37,11 +37,11 @@ export function Navbar() {
         <Link href="/" className="flex shrink-0 items-center gap-2.5">
           <img
             src="/svg/figma/logo_mark.svg"
-            alt="Vacay Thrills"
+            alt="NIMO-Travels"
             className="h-8 w-auto"
           />
           <span className="text-[21px] font-extrabold tracking-tight text-[#0b1026]">
-            Vacay <span className="text-primary">Thrills</span>
+            NIMO-<span className="text-primary">Travels</span>
           </span>
         </Link>
 

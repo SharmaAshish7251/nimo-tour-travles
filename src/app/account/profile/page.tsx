@@ -18,7 +18,7 @@ export default function MyProfilePage() {
   const { user, currency, setCurrency, showToast } = useApp();
   const [activeTab, setActiveTab] = useState<"info" | "travellers" | "preferences">("info");
   const [name, setName] = useState(user?.name || "Ajay Khanna");
-  const [email, setEmail] = useState(user?.email || "ajay.khanna@vacaythrills.com");
+  const [email, setEmail] = useState(user?.email || "ajay.khanna@nimotravels.com");
   const [phone, setPhone] = useState("+91 98765 43210");
   const [location, setLocation] = useState("New Delhi, India");
   const [travellers, setTravellers] = useState([

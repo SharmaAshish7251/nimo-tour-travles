@@ -60,7 +60,7 @@ export function PlanTripClient({
 
   // Step 1: Setup (matches Figma Plan your trip 3401:982)
   const [tripName, setTripName] = useState("My Adventures Trip 01");
-  const [description, setDescription] = useState("Custom multi-city holiday curated with Vacay Thrills.");
+  const [description, setDescription] = useState("Custom multi-city holiday curated with NIMO-Travels.");
   const [startDate, setStartDate] = useState("2025-07-12");
   const [endDate, setEndDate] = useState("2025-07-17");
   const [pax, setPax] = useState({ adults: 2, children: 0, infants: 0, seniorCitizens: 0 });

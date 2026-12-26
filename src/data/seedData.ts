@@ -541,9 +541,9 @@ export const SEED_BLOGS = [
 ];
 
 export const SEED_TESTIMONIALS = [
-  { authorName: "Rebecca Smith", authorRole: "Solo Traveler", avatar: "/images/figma/raw_1.jpeg", rating: 5, quote: "I had an amazing experience with Vacay Thrills. The service was top-notch, and the itinerary was incredibly handy. Highly recommend them!", isFeatured: true, displayOrder: 1 },
+  { authorName: "Rebecca Smith", authorRole: "Solo Traveler", avatar: "/images/figma/raw_1.jpeg", rating: 5, quote: "I had an amazing experience with NIMO-Travels. The service was top-notch, and the itinerary was incredibly handy. Highly recommend them!", isFeatured: true, displayOrder: 1 },
   { authorName: "Ajay Khanna", authorRole: "Family Traveler", avatar: "/images/figma/raw_13.jpeg", rating: 5, quote: "The custom trip planner made organizing our Thailand & Dubai vacation effortless. Every transfer and hotel voucher was ready inside our dashboard.", isFeatured: true, displayOrder: 2 },
-  { authorName: "Ananya Patel", authorRole: "Honeymoon Guest", avatar: "/images/figma/raw_12.jpeg", rating: 5, quote: "From visa guidance to surprise beach dinners in Krabi, the Vacay Thrills concierge team handled every tiny detail with warmth and speed.", isFeatured: true, displayOrder: 3 },
+  { authorName: "Ananya Patel", authorRole: "Honeymoon Guest", avatar: "/images/figma/raw_12.jpeg", rating: 5, quote: "From visa guidance to surprise beach dinners in Krabi, the NIMO-Travels concierge team handled every tiny detail with warmth and speed.", isFeatured: true, displayOrder: 3 },
 ];
 
 export const SEED_FAQS = [

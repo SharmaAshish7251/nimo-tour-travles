@@ -16,7 +16,7 @@ const publicSans = Public_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Vacay Thrills — Discover the World, Effortlessly!",
+  title: "NIMO-Travels — Discover the World, Effortlessly!",
   description:
     "Tailor-made international holiday packages, custom trip planner, and seamless end-to-end travel concierge.",
 };
