@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
+import { requireAdminSession } from "@/lib/adminAuth";
 import { Package, Booking, Enquiry, User, Destination, Blog, Faq } from "@/models";
 
 export async function GET() {
+  const auth = await requireAdminSession(false);
+  if (!auth.ok) return auth.response;
+
   try {
     await connectDB();
     const [packages, bookings, enquiries, users, destinations, blogs, faqs] =

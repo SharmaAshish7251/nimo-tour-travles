@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
+import { requireAdminSession } from "@/lib/adminAuth";
 import { Setting } from "@/models";
 import { normalizePricingConfig } from "@/lib/pricing";
 import { CACHE_TAGS, revalidateCacheTags } from "@/lib/cache";
 
 export async function PATCH(req: Request) {
+  const auth = await requireAdminSession(true);
+  if (!auth.ok) return auth.response;
+
   try {
     const body = (await req.json().catch(() => null)) ?? {};
     await connectDB();
