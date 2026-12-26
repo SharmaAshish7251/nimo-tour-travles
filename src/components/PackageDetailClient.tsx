@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -38,6 +38,49 @@ export function PackageDetailClient({
   const [revComment, setRevComment] = useState("");
   const [revRating, setRevRating] = useState(5);
   const [revSubmitting, setRevSubmitting] = useState(false);
+
+  // Scroll-spy: automatically highlight active day in the left timeline while scrolling
+  useEffect(() => {
+    if (activeTab !== "itinerary") return;
+    const days: any[] = Array.isArray(pkg?.itineraryDays) ? pkg.itineraryDays : [];
+    if (days.length === 0) return;
+
+    let rafId = 0;
+    const updateActiveDay = () => {
+      const triggerY = 190; // just below sticky navbar
+      let currentDay = days[0]?.dayNumber ?? 1;
+
+      for (const day of days) {
+        const el = document.getElementById(`day-card-${day?.dayNumber}`);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= triggerY) {
+          currentDay = day.dayNumber;
+        }
+      }
+
+      // If user scrolled to the very bottom, highlight the final day
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 40) {
+        currentDay = days[days.length - 1]?.dayNumber ?? currentDay;
+      }
+
+      setActiveDay((prev) => (prev === currentDay ? prev : currentDay));
+    };
+
+    const onScroll = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(updateActiveDay);
+    };
+
+    updateActiveDay();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [activeTab, pkg?.itineraryDays]);
 
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -254,7 +297,7 @@ export function PackageDetailClient({
                     <div
                       id={`day-card-${day.dayNumber}`}
                       key={day.dayNumber}
-                      className={`card-vt overflow-hidden transition ${activeDay === day.dayNumber ? "ring-2 ring-primary/30" : ""}`}
+                      className={`card-vt scroll-mt-28 overflow-hidden transition duration-200 ${activeDay === day.dayNumber ? "ring-2 ring-primary/30" : ""}`}
                     >
                       <div className="flex items-center justify-between bg-lavender/70 px-5 py-3.5">
                         <div className="flex items-center gap-3">

@@ -4,6 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { haversineKm, resolveCityCoords } from "@/lib/geo";
+import {
+  calculateTripPrice,
+  DEFAULT_PRICING_CONFIG,
+  normalizePricingConfig,
+  type PricingConfig,
+} from "@/lib/pricing";
 
 const TripMap = dynamic(() => import("@/components/TripMap"), {
   ssr: false,
@@ -140,6 +146,25 @@ export function PlanTripClient({
   const [isPublic, setIsPublic] = useState(false);
   const [picker, setPicker] = useState<{ dayIdx: number; type: "hotel" | "activity" | "transfer" } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [pricingConfig, setPricingConfig] = useState<PricingConfig>(DEFAULT_PRICING_CONFIG);
+  const [promoCode, setPromoCode] = useState("");
+  const [appliedPromo, setAppliedPromo] = useState("");
+
+  // Load live admin-configured pricing rules from MongoDB
+  useEffect(() => {
+    let active = true;
+    fetch("/api/settings/pricing")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data?.pricingConfig) {
+          setPricingConfig(normalizePricingConfig(data.pricingConfig));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const buildDays = () => {
     const built: DayPlan[] = [];
@@ -173,16 +198,17 @@ export function PlanTripClient({
     }));
   };
 
-  const estimatedTotal = useMemo(
+  const priceBreakdown = useMemo(
     () =>
-      days.reduce((sum, d) => {
-        const h = d.hotels.reduce((a, x) => a + (Number(x?.priceBase) || 0), 0);
-        const act = d.activities.reduce((a, x) => a + (Number(x?.priceBase) || 0) * pax.adults, 0);
-        const tr = d.transfers.reduce((a, x) => a + (Number(x?.priceBase) || 0), 0);
-        return sum + h + act + tr;
-      }, 0),
-    [days, pax.adults]
+      calculateTripPrice(days, pax, pricingConfig, {
+        startDate,
+        destinations: stops.map((s) => s.cityName),
+        nights: Math.max(1, days.length),
+        promoCode: appliedPromo,
+      }),
+    [days, pax, pricingConfig, startDate, stops, appliedPromo]
   );
+  const estimatedTotal = priceBreakdown.total;
 
   const handleSubmitQuote = async () => {
     const minDay = today || getLocalDateStr(0);
@@ -532,7 +558,14 @@ export function PlanTripClient({
                 <div className="mt-3 flex flex-wrap gap-5 text-xs font-medium text-navy">
                   <span><strong>Dates:</strong> {startDate} to {endDate} ({days.length} Days)</span>
                   <span><strong>Route:</strong> {stops.map((s) => s.cityName).join(" → ")}</span>
-                  <span><strong>Estimate:</strong> <Price amount={estimatedTotal || 62983} className="font-bold text-primary" /></span>
+                  <span>
+                    <strong>Estimate:</strong>{" "}
+                    {estimatedTotal > 0 ? (
+                      <Price amount={estimatedTotal} className="font-bold text-primary" />
+                    ) : (
+                      <span className="font-semibold text-muted">₹0 (Add items below)</span>
+                    )}
+                  </span>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
@@ -565,30 +598,113 @@ export function PlanTripClient({
           </div>
 
           <div className="container-vt grid grid-cols-1 gap-8 py-8 lg:grid-cols-12">
-            {/* Left Vertical City Timeline */}
-            <aside className="lg:col-span-3">
-              <div className="card-vt sticky top-24 p-5">
-                <p className="text-sm font-extrabold text-navy">
-                  Trip Overview{" "}
-                  <span className="ml-1 rounded-full bg-peach px-2.5 py-0.5 text-[11px] text-primary">
-                    {days.length} Days Plan
-                  </span>
-                </p>
-                <div className="mt-5 space-y-5 border-l-2 border-dashed border-primary/40 pl-4">
-                  {stops.map((s, idx) => (
-                    <div key={idx} className="relative">
-                      <span className="absolute -left-[23px] top-1 h-3 w-3 rounded-full bg-primary ring-4 ring-white" />
-                      <p className="text-sm font-bold text-navy">{s.cityName}</p>
-                      <p className="text-[11px] text-muted">{s.nights} Nights Stay</p>
-                    </div>
-                  ))}
+            {/* Left Vertical City Timeline + Live Price Breakdown */}
+            <aside className="space-y-4 lg:col-span-3">
+              <div className="card-vt sticky top-24 space-y-5 p-5">
+                <div>
+                  <p className="text-sm font-extrabold text-navy">
+                    Trip Overview{" "}
+                    <span className="ml-1 rounded-full bg-peach px-2.5 py-0.5 text-[11px] text-primary">
+                      {days.length} Days Plan
+                    </span>
+                  </p>
+                  <div className="mt-5 space-y-5 border-l-2 border-dashed border-primary/40 pl-4">
+                    {stops.map((s, idx) => (
+                      <div key={idx} className="relative">
+                        <span className="absolute -left-[23px] top-1 h-3 w-3 rounded-full bg-primary ring-4 ring-white" />
+                        <p className="text-sm font-bold text-navy">{s.cityName}</p>
+                        <p className="text-[11px] text-muted">{s.nights} Nights Stay</p>
+                      </div>
+                    ))}
+                  </div>
+                  <button
+                    onClick={() => setStep(2)}
+                    className="btn-primary mt-5 w-full py-2.5 text-xs"
+                  >
+                    + Add Location
+                  </button>
                 </div>
-                <button
-                  onClick={() => setStep(2)}
-                  className="btn-primary mt-6 w-full py-2.5 text-xs"
-                >
-                  + Add Location
-                </button>
+
+                {/* Live Dynamic Price Breakdown (driven by Admin Settings) */}
+                <div className="rounded-2xl border border-[#eceef4] bg-[#f8f9fc] p-4 text-xs">
+                  <p className="mb-2.5 text-[11px] font-extrabold uppercase tracking-wide text-navy">
+                    Price Breakdown
+                  </p>
+                  <div className="space-y-1.5 text-gray-600">
+                    <div className="flex justify-between">
+                      <span>Hotels</span>
+                      <Price amount={priceBreakdown.hotelsRaw} className="font-semibold text-navy" />
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Activities ({priceBreakdown.totalPaxCount} pax)</span>
+                      <Price amount={priceBreakdown.activitiesRaw} className="font-semibold text-navy" />
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Transfers</span>
+                      <Price amount={priceBreakdown.transfersRaw} className="font-semibold text-navy" />
+                    </div>
+                    {priceBreakdown.baseFallback > 0 && (
+                      <div className="flex justify-between">
+                        <span>Base Days Est.</span>
+                        <Price amount={priceBreakdown.baseFallback} className="font-semibold text-navy" />
+                      </div>
+                    )}
+                    {priceBreakdown.markupAmount > 0 && (
+                      <div className="flex justify-between">
+                        <span>Service &amp; Markup</span>
+                        <Price amount={priceBreakdown.markupAmount} className="font-semibold text-navy" />
+                      </div>
+                    )}
+                    {priceBreakdown.appliedRules.map((ar) => (
+                      <div key={ar.id} className="flex justify-between text-[11px]">
+                        <span className="truncate pr-2 font-medium text-navy">{ar.name}</span>
+                        <span className={ar.deltaAmount < 0 ? "font-bold text-green-700" : "font-bold text-red-600"}>
+                          {ar.deltaAmount < 0 ? "-" : "+"}
+                          <Price amount={Math.abs(ar.deltaAmount)} />
+                        </span>
+                      </div>
+                    ))}
+                    {priceBreakdown.guardrailApplied && (
+                      <p className="rounded bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                        Price {priceBreakdown.guardrailApplied} protection applied
+                      </p>
+                    )}
+                    <div className="flex justify-between">
+                      <span>Taxes ({pricingConfig.taxPercent}%)</span>
+                      <Price amount={priceBreakdown.taxAmount} className="font-semibold text-navy" />
+                    </div>
+                    <div className="mt-2 flex items-center justify-between border-t border-[#e3e6ee] pt-2 text-sm font-extrabold text-navy">
+                      <span>Total</span>
+                      <Price amount={priceBreakdown.total} className="text-primary" />
+                    </div>
+                  </div>
+
+                  {/* Promo Code Input */}
+                  <div className="mt-3 border-t border-[#e3e6ee] pt-3">
+                    <label htmlFor="trip-promo-code" className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-muted">
+                      Promo Code (e.g. NIMO10)
+                    </label>
+                    <div className="flex gap-1.5">
+                      <input
+                        id="trip-promo-code"
+                        value={promoCode}
+                        onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                        placeholder="Enter code"
+                        className="min-w-0 flex-1 rounded-lg border border-[#dce0ea] bg-white px-2.5 py-1.5 font-mono text-xs uppercase outline-none focus:border-primary"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAppliedPromo(promoCode.trim().toUpperCase());
+                          showToast(promoCode.trim() ? `Promo "${promoCode.trim().toUpperCase()}" applied!` : "Promo cleared");
+                        }}
+                        className="rounded-lg bg-navy px-3 py-1.5 text-[11px] font-bold text-white hover:bg-primary"
+                      >
+                        Apply
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
             </aside>
 
@@ -629,9 +745,25 @@ export function PlanTripClient({
                           </button>
                         </div>
                         {day.hotels.map((h, hi) => (
-                          <div key={hi} className="mt-2 flex items-center justify-between rounded-xl bg-peach/40 px-3.5 py-2 text-xs">
+                          <div key={hi} className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-peach/40 px-3.5 py-2 text-xs">
                             <span className="font-semibold text-navy">{h.name}</span>
-                            <Price amount={h.priceBase} className="font-bold text-primary" />
+                            <div className="flex items-center gap-2.5">
+                              <Price amount={h.priceBase} className="font-bold text-primary" />
+                              <button
+                                type="button"
+                                aria-label={`Remove ${h.name}`}
+                                onClick={() =>
+                                  setDays((arr) =>
+                                    arr.map((d, i) =>
+                                      i === idx ? { ...d, hotels: d.hotels.filter((_, x) => x !== hi) } : d
+                                    )
+                                  )
+                                }
+                                className="text-red-500 hover:text-red-700"
+                              >
+                                <FontAwesomeIcon icon={faTrash} className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -650,9 +782,25 @@ export function PlanTripClient({
                           </button>
                         </div>
                         {day.activities.map((a, ai) => (
-                          <div key={ai} className="mt-2 flex items-center justify-between rounded-xl bg-lavender/60 px-3.5 py-2 text-xs">
+                          <div key={ai} className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-lavender/60 px-3.5 py-2 text-xs">
                             <span className="font-semibold text-navy">{a.name}</span>
-                            <Price amount={a.priceBase} className="font-bold text-primary" />
+                            <div className="flex items-center gap-2.5">
+                              <Price amount={a.priceBase} className="font-bold text-primary" />
+                              <button
+                                type="button"
+                                aria-label={`Remove ${a.name}`}
+                                onClick={() =>
+                                  setDays((arr) =>
+                                    arr.map((d, i) =>
+                                      i === idx ? { ...d, activities: d.activities.filter((_, x) => x !== ai) } : d
+                                    )
+                                  )
+                                }
+                                className="text-red-500 hover:text-red-700"
+                              >
+                                <FontAwesomeIcon icon={faTrash} className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -671,9 +819,25 @@ export function PlanTripClient({
                           </button>
                         </div>
                         {day.transfers.map((tr, ti) => (
-                          <div key={ti} className="mt-2 flex items-center justify-between rounded-xl bg-[#f3f5fa] px-3.5 py-2 text-xs">
+                          <div key={ti} className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-[#f3f5fa] px-3.5 py-2 text-xs">
                             <span className="font-semibold text-navy">{tr.title}</span>
-                            <Price amount={tr.priceBase} className="font-bold text-primary" />
+                            <div className="flex items-center gap-2.5">
+                              <Price amount={tr.priceBase} className="font-bold text-primary" />
+                              <button
+                                type="button"
+                                aria-label={`Remove ${tr.title}`}
+                                onClick={() =>
+                                  setDays((arr) =>
+                                    arr.map((d, i) =>
+                                      i === idx ? { ...d, transfers: d.transfers.filter((_, x) => x !== ti) } : d
+                                    )
+                                  )
+                                }
+                                className="text-red-500 hover:text-red-700"
+                              >
+                                <FontAwesomeIcon icon={faTrash} className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>

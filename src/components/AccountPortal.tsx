@@ -375,7 +375,11 @@ export function AccountPortal({
                         <div>
                           <span className="text-[11px] text-muted">{mode === "bookings" ? "Total Paid" : "Estimated Quote"}</span>
                           <p className="text-lg font-extrabold text-navy">
-                            <Price amount={Number(item.totalPriceBase || item.quotedPriceBase) || 62983} />
+                            {(Number(item.totalPriceBase || item.quotedPriceBase) || 0) > 0 ? (
+                              <Price amount={Number(item.totalPriceBase || item.quotedPriceBase) || 0} />
+                            ) : (
+                              <span className="text-sm font-bold text-muted">Pending Quote</span>
+                            )}
                           </p>
                         </div>
                         <button onClick={() => openDetail(item)} className="btn-primary min-h-[40px] px-6 py-2 text-xs">

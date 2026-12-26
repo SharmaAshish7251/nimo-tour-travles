@@ -138,6 +138,9 @@ export interface ISetting extends Document {
     activityMarkupPercent: number;
     transferMarkupPercent: number;
     taxPercent: number;
+    minPriceFloor?: number;
+    maxPriceCeiling?: number;
+    rules?: any[];
   };
 }
 
@@ -170,6 +173,9 @@ const SettingSchema = new Schema<ISetting>(
       activityMarkupPercent: { type: Number, default: 10 },
       transferMarkupPercent: { type: Number, default: 10 },
       taxPercent: { type: Number, default: 5 },
+      minPriceFloor: { type: Number, default: 0 },
+      maxPriceCeiling: { type: Number, default: 0 },
+      rules: { type: Schema.Types.Mixed, default: [] },
     },
   },
   { timestamps: true }

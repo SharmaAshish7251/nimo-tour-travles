@@ -45,6 +45,8 @@ import {
   formatMoneyForExport,
   type ExportColumn,
 } from "@/lib/exportData";
+import { DEFAULT_PRICING_CONFIG, normalizePricingConfig, type PricingConfig } from "@/lib/pricing";
+import { PricingEnginePanel } from "@/components/admin/PricingEnginePanel";
 
 type AdminSection =
   | "dashboard"
@@ -103,6 +105,14 @@ export default function AdminPage() {
   const [selectedEnq, setSelectedEnq] = useState<any | null>(null);
   const [selectedBk, setSelectedBk] = useState<any | null>(null);
   const [exporting, setExporting] = useState<string | null>(null);
+  const [pricingConfig, setPricingConfig] = useState<PricingConfig>(DEFAULT_PRICING_CONFIG);
+  const [brandSettings, setBrandSettings] = useState({
+    brandName: "NIMO-Travels",
+    baseCurrency: "INR",
+    contactEmail: "info@nimotravels.com",
+    contactPhone: "+91 12345 78901",
+  });
+  const [savingSettings, setSavingSettings] = useState(false);
 
   // Create Package Form
   const [newPkgOpen, setNewPkgOpen] = useState(false);
@@ -120,7 +130,20 @@ export default function AdminPage() {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/overview", { cache: "no-store" });
+      const [res, sRes] = await Promise.all([
+        fetch("/api/admin/overview", { cache: "no-store" }),
+        fetch("/api/settings/pricing", { cache: "no-store" }),
+      ]);
+      if (sRes.ok) {
+        const s = await sRes.json();
+        if (s?.pricingConfig) setPricingConfig(normalizePricingConfig(s.pricingConfig));
+        setBrandSettings({
+          brandName: s?.brandName || "NIMO-Travels",
+          baseCurrency: s?.baseCurrency || "INR",
+          contactEmail: s?.contactEmail || "info@nimotravels.com",
+          contactPhone: s?.contactPhone || "+91 12345 78901",
+        });
+      }
       if (res.ok) {
         const d = await res.json();
         setDbConnected(Boolean(d?.connected));
@@ -186,6 +209,27 @@ export default function AdminPage() {
       }),
     [bookings, bkFilter, q]
   );
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingSettings(true);
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...brandSettings, pricingConfig }),
+      });
+      if (res.ok) {
+        showToast("Settings & dynamic pricing rules saved to MongoDB!");
+      } else {
+        showToast("Failed to save settings", "error");
+      }
+    } catch {
+      showToast("Network error saving settings", "error");
+    } finally {
+      setSavingSettings(false);
+    }
+  };
 
   const handleRefreshCache = async () => {
     const res = await fetch("/api/admin/cache/revalidate", { method: "POST" });
@@ -1356,38 +1400,121 @@ export default function AdminPage() {
                 </div>
               )}
 
-              {/* ========== SETTINGS & CACHE ========== */}
+              {/* ========== SETTINGS, DYNAMIC PRICING & CACHE ========== */}
               {section === "settings" && (
-                <div className="card-vt max-w-2xl space-y-5 p-6">
-                  <h1 className="text-xl font-extrabold text-navy">Platform Settings &amp; Cache</h1>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div>
-                      <label htmlFor="set-brand" className="mb-1 block text-xs font-bold text-navy">Brand Name</label>
-                      <input id="set-brand" defaultValue="NIMO-Travels" className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm" />
-                    </div>
-                    <div>
-                      <label htmlFor="set-currency" className="mb-1 block text-xs font-bold text-navy">Base Currency</label>
-                      <input id="set-currency" defaultValue="INR (₹)" className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm" />
-                    </div>
-                    <div>
-                      <label htmlFor="set-email" className="mb-1 block text-xs font-bold text-navy">Support Email</label>
-                      <input id="set-email" defaultValue="info@nimotravels.com" className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm" />
-                    </div>
-                    <div>
-                      <label htmlFor="set-phone" className="mb-1 block text-xs font-bold text-navy">Support Phone</label>
-                      <input id="set-phone" defaultValue="+91 12345 78901" className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm" />
+                <form onSubmit={handleSaveSettings} className="max-w-5xl space-y-6">
+                  <div>
+                    <h1 className="text-2xl font-extrabold text-navy">Platform Settings &amp; Dynamic Pricing</h1>
+                    <p className="text-xs text-muted">Changes save straight to MongoDB Atlas and update Trip Planner estimates live.</p>
+                  </div>
+
+                  {/* Brand Settings */}
+                  <div className="card-vt space-y-4 p-6">
+                    <h2 className="text-base font-bold text-navy">Brand &amp; Contact</h2>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="set-brand" className="mb-1 block text-xs font-bold text-navy">Brand Name</label>
+                        <input id="set-brand" value={brandSettings.brandName} onChange={(e) => setBrandSettings({ ...brandSettings, brandName: e.target.value })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
+                      </div>
+                      <div>
+                        <label htmlFor="set-currency" className="mb-1 block text-xs font-bold text-navy">Base Currency</label>
+                        <select id="set-currency" value={brandSettings.baseCurrency} onChange={(e) => setBrandSettings({ ...brandSettings, baseCurrency: e.target.value })} className="w-full rounded-xl border border-[#e3e6ee] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-primary">
+                          <option value="INR">INR (₹)</option>
+                          <option value="USD">USD ($)</option>
+                          <option value="AED">AED</option>
+                          <option value="EUR">EUR (€)</option>
+                          <option value="GBP">GBP (£)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="set-email" className="mb-1 block text-xs font-bold text-navy">Support Email</label>
+                        <input id="set-email" value={brandSettings.contactEmail} onChange={(e) => setBrandSettings({ ...brandSettings, contactEmail: e.target.value })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
+                      </div>
+                      <div>
+                        <label htmlFor="set-phone" className="mb-1 block text-xs font-bold text-navy">Support Phone</label>
+                        <input id="set-phone" value={brandSettings.contactPhone} onChange={(e) => setBrandSettings({ ...brandSettings, contactPhone: e.target.value })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
+                      </div>
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-3 pt-2">
-                    <button type="button" onClick={() => showToast("Settings saved!")} className="btn-primary text-xs">
-                      Save Settings
+
+                  {/* Dynamic Trip Planner Pricing Rules & Simulator */}
+                  <PricingEnginePanel
+                    pricingConfig={pricingConfig}
+                    setPricingConfig={setPricingConfig}
+                    currency={currency}
+                    saving={savingSettings}
+                    onSave={() => {
+                      const fakeEvent = { preventDefault: () => {} } as React.FormEvent;
+                      handleSaveSettings(fakeEvent);
+                    }}
+                  />
+
+                  {/* Base Markups & Weighted Pax Multipliers */}
+                  <div className="card-vt space-y-5 p-6">
+                    <div>
+                      <h2 className="text-base font-bold text-navy">Base Markups, Tax &amp; Pax Weights</h2>
+                      <p className="text-xs text-muted">
+                        Applied before conditional rules and guardrails.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                      <div>
+                        <label htmlFor="pr-base" className="mb-1 block text-xs font-bold text-navy">Default Base / Day (INR)</label>
+                        <input id="pr-base" type="number" min={0} value={pricingConfig.defaultBasePerNight} onChange={(e) => setPricingConfig({ ...pricingConfig, defaultBasePerNight: Math.max(0, Number(e.target.value) || 0) })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-sm outline-none focus:border-primary" />
+                        <p className="mt-0.5 text-[10px] text-muted">0 = show ₹0 until items are added</p>
+                      </div>
+                      <div>
+                        <label htmlFor="pr-tax" className="mb-1 block text-xs font-bold text-navy">Tax / GST (%)</label>
+                        <input id="pr-tax" type="number" min={0} max={50} step={1} value={Math.round(pricingConfig.taxPercent)} onChange={(e) => setPricingConfig({ ...pricingConfig, taxPercent: Math.max(0, Math.round(Number(e.target.value) || 0)) })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-sm outline-none focus:border-primary" />
+                      </div>
+                      <div>
+                        <label htmlFor="pr-hotel-m" className="mb-1 block text-xs font-bold text-navy">Hotel Markup (%)</label>
+                        <input id="pr-hotel-m" type="number" min={0} max={100} step={1} value={Math.round(pricingConfig.hotelMarkupPercent)} onChange={(e) => setPricingConfig({ ...pricingConfig, hotelMarkupPercent: Math.max(0, Math.round(Number(e.target.value) || 0)) })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-sm outline-none focus:border-primary" />
+                      </div>
+                      <div>
+                        <label htmlFor="pr-act-m" className="mb-1 block text-xs font-bold text-navy">Activity Markup (%)</label>
+                        <input id="pr-act-m" type="number" min={0} max={100} step={1} value={Math.round(pricingConfig.activityMarkupPercent)} onChange={(e) => setPricingConfig({ ...pricingConfig, activityMarkupPercent: Math.max(0, Math.round(Number(e.target.value) || 0)) })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-sm outline-none focus:border-primary" />
+                      </div>
+                      <div>
+                        <label htmlFor="pr-tr-m" className="mb-1 block text-xs font-bold text-navy">Transfer Markup (%)</label>
+                        <input id="pr-tr-m" type="number" min={0} max={100} step={1} value={Math.round(pricingConfig.transferMarkupPercent)} onChange={(e) => setPricingConfig({ ...pricingConfig, transferMarkupPercent: Math.max(0, Math.round(Number(e.target.value) || 0)) })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-sm outline-none focus:border-primary" />
+                      </div>
+                    </div>
+
+                    <div className="border-t border-[#f0f2f7] pt-4">
+                      <p className="mb-3 text-xs font-bold uppercase tracking-wide text-muted">Activity Pax Price Share (Whole Numbers: 100% = Full Price)</p>
+                      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                        <div>
+                          <label htmlFor="pr-adult" className="mb-1 block text-xs font-bold text-navy">Adult (%)</label>
+                          <input id="pr-adult" type="number" min={0} max={500} step={1} value={Math.round((pricingConfig.adultMultiplier ?? 1) * 100)} onChange={(e) => setPricingConfig({ ...pricingConfig, adultMultiplier: Math.max(0, Math.round(Number(e.target.value) || 0)) / 100 })} className="w-full rounded-xl border border-[#e3e6ee] px-3 py-2 text-sm outline-none focus:border-primary" />
+                        </div>
+                        <div>
+                          <label htmlFor="pr-child" className="mb-1 block text-xs font-bold text-navy">Child (%)</label>
+                          <input id="pr-child" type="number" min={0} max={500} step={1} value={Math.round((pricingConfig.childMultiplier ?? 0.5) * 100)} onChange={(e) => setPricingConfig({ ...pricingConfig, childMultiplier: Math.max(0, Math.round(Number(e.target.value) || 0)) / 100 })} className="w-full rounded-xl border border-[#e3e6ee] px-3 py-2 text-sm outline-none focus:border-primary" />
+                        </div>
+                        <div>
+                          <label htmlFor="pr-senior" className="mb-1 block text-xs font-bold text-navy">Senior (%)</label>
+                          <input id="pr-senior" type="number" min={0} max={500} step={1} value={Math.round((pricingConfig.seniorMultiplier ?? 0.85) * 100)} onChange={(e) => setPricingConfig({ ...pricingConfig, seniorMultiplier: Math.max(0, Math.round(Number(e.target.value) || 0)) / 100 })} className="w-full rounded-xl border border-[#e3e6ee] px-3 py-2 text-sm outline-none focus:border-primary" />
+                        </div>
+                        <div>
+                          <label htmlFor="pr-infant" className="mb-1 block text-xs font-bold text-navy">Infant (%)</label>
+                          <input id="pr-infant" type="number" min={0} max={500} step={1} value={Math.round((pricingConfig.infantMultiplier ?? 0) * 100)} onChange={(e) => setPricingConfig({ ...pricingConfig, infantMultiplier: Math.max(0, Math.round(Number(e.target.value) || 0)) / 100 })} className="w-full rounded-xl border border-[#e3e6ee] px-3 py-2 text-sm outline-none focus:border-primary" />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-3">
+                    <button type="submit" disabled={savingSettings} className="btn-primary text-xs">
+                      {savingSettings ? "Saving..." : "Save Settings & Pricing Rules"}
                     </button>
                     <button type="button" onClick={handleRefreshCache} className="btn-outline text-xs">
                       <FontAwesomeIcon icon={faRotate} className="h-3.5 w-3.5" aria-hidden="true" />
                       Purge ISR &amp; Tag Cache
                     </button>
                   </div>
-                </div>
+                </form>
               )}
             </>
           )}
