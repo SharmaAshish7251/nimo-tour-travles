@@ -1,0 +1,84 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-primary: #eb662b;
+  --color-primary-hover: #d4551d;
+  --color-navy: #0b1026;
+  --color-navy-soft: #151c3d;
+  --color-peach: #fff2ea;
+  --color-lavender: #f2f0fa;
+  --color-text: #14182b;
+  --color-text-secondary: #6b7280;
+  --color-text-muted: #979797;
+  --color-border: #e8eaf0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-public-sans), "Public Sans", system-ui, -apple-system, sans-serif;
+  color: var(--color-text);
+  background-color: #ffffff;
+  overflow-x: hidden;
+}
+
+/* Figma signature peach/lavender subtle wave & hero wash */
+.hero-wash {
+  background:
+    radial-gradient(60% 70% at 15% 20%, rgba(255, 214, 186, 0.55) 0%, rgba(255, 255, 255, 0) 65%),
+    radial-gradient(50% 60% at 88% 25%, rgba(235, 102, 43, 0.14) 0%, rgba(255, 255, 255, 0) 65%),
+    linear-gradient(180deg, #fff6f0 0%, #ffffff 100%);
+}
+
+.section-lavender {
+  background: linear-gradient(180deg, #f5f3fc 0%, #efecf9 100%);
+}
+
+.section-peach {
+  background: linear-gradient(135deg, #fff1e8 0%, #f6f3fc 100%);
+}
+
+/* Clean custom scrollbars for horizontal carousels */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.container-vt {
+  width: 100%;
+  max-width: 1320px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+@media (min-width: 640px) {
+  .container-vt {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+
+.btn-primary {
+  @apply inline-flex items-center justify-center gap-2 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-60;
+}
+
+.btn-outline {
+  @apply inline-flex items-center justify-center gap-2 rounded-full border border-primary px-6 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary hover:text-white;
+}
+
+.card-vt {
+  @apply rounded-2xl border border-[#eceef4] bg-white shadow-card;
+}
