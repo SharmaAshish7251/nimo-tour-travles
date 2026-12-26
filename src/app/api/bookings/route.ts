@@ -24,6 +24,24 @@ export async function GET() {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
+    const today = new Date().toISOString().slice(0, 10);
+    const defaultEnd = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
+    const startDate = String(body?.startDate || today);
+    const endDate = String(body?.endDate || defaultEnd);
+
+    if (startDate < today) {
+      return NextResponse.json(
+        { error: "Back-date booking is not allowed. Please select today or a future date." },
+        { status: 400 }
+      );
+    }
+    if (endDate < startDate) {
+      return NextResponse.json(
+        { error: "End date cannot be earlier than start date." },
+        { status: 400 }
+      );
+    }
+
     const session = await getSession();
     const referenceCode = generateRef("BK");
     try {
@@ -41,8 +59,8 @@ export async function POST(req: Request) {
         coverImage: body.coverImage || "/images/figma/raw_20.png",
         nights: Number(body.nights || 4),
         days: Number(body.days || 5),
-        startDate: body.startDate || "2025-08-10",
-        endDate: body.endDate || "2025-08-15",
+        startDate,
+        endDate,
         status: "upcoming",
         paymentStatus: "partial",
         totalPriceBase: Number(body.totalPriceBase || 62983),

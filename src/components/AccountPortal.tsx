@@ -236,48 +236,156 @@ export function AccountPortal({
                 <Link href="/packages" className="btn-primary mt-4">Explore Packages</Link>
               </div>
             ) : (
-              visibleItems.map((item) => (
-                <div key={item._id || item.referenceCode} className="card-vt grid grid-cols-1 overflow-hidden md:grid-cols-12">
-                  <div className="md:col-span-4">
-                    <img
-                      src={item.coverImage || "/images/figma/raw_20.png"}
-                      alt={item.title}
-                      className="h-52 w-full object-cover md:h-full"
-                    />
-                  </div>
-                  <div className="flex flex-col justify-between p-6 md:col-span-8">
-                    <div>
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="text-[11px] font-bold uppercase tracking-wider text-primary">
-                            {item.referenceCode}
-                          </p>
-                          <h2 className="mt-0.5 text-xl font-bold text-navy">{item.title}</h2>
-                          <p className="text-xs text-muted">{item.subtitle}</p>
-                        </div>
-                        <span className="rounded-full bg-peach px-3 py-1 text-xs font-bold text-primary">
-                          {item.nights}N/{item.days}D
-                        </span>
-                      </div>
-                      <div className="mt-4 flex flex-wrap gap-5 text-xs text-gray-600">
-                        <span className="inline-flex items-center gap-1.5"><FontAwesomeIcon icon={faLocationDot} className="h-3.5 w-3.5 text-primary" aria-hidden="true" /> {item.routeSummary}</span>
-                        <span className="inline-flex items-center gap-1.5"><FontAwesomeIcon icon={faCalendarDays} className="h-3.5 w-3.5 text-primary" aria-hidden="true" /> {item.startDate} to {item.endDate}</span>
-                      </div>
+              visibleItems.map((item) => {
+                const adults = Number(item?.pax?.adults) || 2;
+                const children = Number(item?.pax?.children) || 0;
+                const infants = Number(item?.pax?.infants) || 0;
+                const seniors = Number(item?.pax?.seniorCitizens) || 0;
+                const paxLabel = [
+                  `${adults} Adult${adults > 1 ? "s" : ""}`,
+                  children > 0 ? `${children} Child` : "",
+                  infants > 0 ? `${infants} Infant` : "",
+                  seniors > 0 ? `${seniors} Senior` : "",
+                ]
+                  .filter(Boolean)
+                  .join(", ");
+
+                const daysArr = Array.isArray(item?.itineraryDays) ? item.itineraryDays : [];
+                const plannedHotels = daysArr.flatMap((d: any) =>
+                  Array.isArray(d?.hotels) ? d.hotels.map((h: any) => h?.name).filter(Boolean) : []
+                );
+                const plannedActivities = daysArr.flatMap((d: any) =>
+                  Array.isArray(d?.activities) ? d.activities.map((a: any) => a?.name).filter(Boolean) : []
+                );
+                const plannedCount = plannedHotels.length + plannedActivities.length;
+                const msgCount = Array.isArray(item?.communication) ? item.communication.length : 0;
+
+                const statusBadgeStyle =
+                  item?.status === "converted" || item?.status === "completed"
+                    ? "bg-green-50 text-green-700 border-green-200"
+                    : item?.status === "quoted" || item?.status === "upcoming"
+                    ? "bg-blue-50 text-blue-700 border-blue-200"
+                    : item?.status === "cancelled"
+                    ? "bg-red-50 text-red-700 border-red-200"
+                    : "bg-amber-50 text-amber-700 border-amber-200";
+
+                return (
+                  <div key={item._id || item.referenceCode} className="card-vt grid grid-cols-1 overflow-hidden md:grid-cols-12">
+                    <div className="md:col-span-4">
+                      <img
+                        src={item.coverImage || "/images/figma/raw_20.png"}
+                        alt={item.title || "Trip"}
+                        className="h-52 w-full object-cover md:h-full md:max-h-[340px]"
+                      />
                     </div>
-                    <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#f0f2f7] pt-4">
+                    <div className="flex min-w-0 flex-col justify-between p-5 sm:p-6 md:col-span-8">
                       <div>
-                        <span className="text-[11px] text-muted">{mode === "bookings" ? "Total Paid" : "Estimated Quote"}</span>
-                        <p className="text-lg font-extrabold text-navy">
-                          <Price amount={item.totalPriceBase || item.quotedPriceBase || 62983} />
-                        </p>
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-primary">
+                                {item.referenceCode}
+                              </p>
+                              <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${statusBadgeStyle}`}>
+                                {item.status || "pending"}
+                              </span>
+                              {item.source && (
+                                <span className="rounded-full bg-[#f1f3f8] px-2.5 py-0.5 text-[10px] font-semibold capitalize text-gray-600">
+                                  {String(item.source).replace(/_/g, " ")}
+                                </span>
+                              )}
+                            </div>
+                            <h2 className="mt-1 text-xl font-bold text-navy">{item.title || "Untitled Trip"}</h2>
+                            {(item.subtitle || item.destination) && (
+                              <p className="text-xs text-muted">{item.subtitle || item.destination}</p>
+                            )}
+                          </div>
+                          <span className="shrink-0 rounded-full bg-peach px-3 py-1 text-xs font-bold text-primary">
+                            {item.nights ?? 4}N/{item.days ?? 5}D
+                          </span>
+                        </div>
+
+                        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-gray-600">
+                          <span className="inline-flex items-center gap-1.5">
+                            <FontAwesomeIcon icon={faLocationDot} className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                            {item.routeSummary || item.destination || "Flexible Destination"}
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <FontAwesomeIcon icon={faCalendarDays} className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                            {item.startDate || "Flexible"} to {item.endDate || "Flexible"}
+                          </span>
+                        </div>
+
+                        {/* Request Details Summary Grid */}
+                        <div className="mt-4 grid grid-cols-2 gap-2.5 rounded-2xl border border-[#eceef4] bg-[#f8f9fc] p-3.5 text-xs sm:grid-cols-4">
+                          <div className="min-w-0">
+                            <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Travellers</p>
+                            <p className="mt-0.5 truncate font-semibold text-navy">{paxLabel}</p>
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Assigned Expert</p>
+                            <p className="mt-0.5 truncate font-semibold text-navy">{item.assignedAgentName || "Priya Mehta"}</p>
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-[10px] font-bold uppercase tracking-wide text-muted">
+                              {mode === "bookings" ? "Payment Status" : "Plan Items"}
+                            </p>
+                            <p className="mt-0.5 truncate font-semibold capitalize text-navy">
+                              {mode === "bookings"
+                                ? item.paymentStatus || "Confirmed"
+                                : plannedCount > 0
+                                ? `${plannedHotels.length} Hotel, ${plannedActivities.length} Act.`
+                                : `${daysArr.length || item.days || 0} Day Plan`}
+                            </p>
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Updates</p>
+                            <p className="mt-0.5 truncate font-semibold text-navy">
+                              {msgCount} {msgCount === 1 ? "message" : "messages"}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Customer Request Message / Notes */}
+                        {item.message && (
+                          <div className="mt-3 rounded-xl border border-primary/15 bg-peach/35 px-3.5 py-2.5 text-xs">
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-primary">Request Note: </span>
+                            <span className="text-gray-700">{item.message}</span>
+                          </div>
+                        )}
+
+                        {/* Selected Hotels / Activities preview pills */}
+                        {(plannedHotels.length > 0 || plannedActivities.length > 0) && (
+                          <div className="mt-3 flex flex-wrap gap-1.5">
+                            {plannedHotels.slice(0, 2).map((h: string, hi: number) => (
+                              <span key={`h-${hi}`} className="rounded-full border border-[#e3e6ee] bg-white px-2.5 py-0.5 text-[10px] font-semibold text-navy">
+                                Hotel: {h}
+                              </span>
+                            ))}
+                            {plannedActivities.slice(0, 2).map((a: string, ai: number) => (
+                              <span key={`a-${ai}`} className="rounded-full border border-[#e3e6ee] bg-white px-2.5 py-0.5 text-[10px] font-semibold text-navy">
+                                Activity: {a}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                      <button onClick={() => openDetail(item)} className="btn-primary px-6 py-2 text-xs">
-                        View Details
-                      </button>
+
+                      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#f0f2f7] pt-4">
+                        <div>
+                          <span className="text-[11px] text-muted">{mode === "bookings" ? "Total Paid" : "Estimated Quote"}</span>
+                          <p className="text-lg font-extrabold text-navy">
+                            <Price amount={Number(item.totalPriceBase || item.quotedPriceBase) || 62983} />
+                          </p>
+                        </div>
+                        <button onClick={() => openDetail(item)} className="btn-primary min-h-[40px] px-6 py-2 text-xs">
+                          View Details
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         ) : (
@@ -315,9 +423,55 @@ export function AccountPortal({
 
             <div className="p-6">
               {detailTab === "itineraries" && (
-                <div className="space-y-3 text-sm text-gray-700">
-                  <p className="font-bold text-navy">{selected.nights} Nights / {selected.days} Days — {selected.subtitle}</p>
-                  <p className="text-xs text-muted">Full day-by-day voucher &amp; schedule confirmed for {selected.startDate} to {selected.endDate}.</p>
+                <div className="space-y-4 text-sm text-gray-700">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#f8f9fc] p-4">
+                    <div>
+                      <p className="font-bold text-navy">{selected.nights ?? 4} Nights / {selected.days ?? 5} Days — {selected.subtitle || selected.routeSummary}</p>
+                      <p className="text-xs text-muted">Travel dates: {selected.startDate || "Flexible"} to {selected.endDate || "Flexible"}</p>
+                    </div>
+                    {selected.message && (
+                      <span className="rounded-full bg-peach px-3 py-1 text-[11px] font-semibold text-primary">
+                        Request attached
+                      </span>
+                    )}
+                  </div>
+                  {selected.message && (
+                    <div className="rounded-xl border border-primary/15 bg-peach/30 p-3.5 text-xs">
+                      <p className="font-bold uppercase tracking-wide text-primary">Your Request Notes</p>
+                      <p className="mt-1 text-gray-700">{selected.message}</p>
+                    </div>
+                  )}
+                  {Array.isArray(selected.itineraryDays) && selected.itineraryDays.length > 0 ? (
+                    <div className="space-y-3">
+                      {selected.itineraryDays.map((day: any, idx: number) => (
+                        <div key={idx} className="rounded-2xl border border-[#eceef4] p-4">
+                          <div className="flex items-center gap-2.5">
+                            <span className="rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-bold text-white">
+                              Day {day?.dayNumber ?? idx + 1}
+                            </span>
+                            <p className="text-sm font-bold text-navy">{day?.title || day?.cityName || day?.city || "Planned Day"}</p>
+                          </div>
+                          {day?.summary && <p className="mt-1.5 text-xs text-gray-600">{day.summary}</p>}
+                          <div className="mt-2.5 flex flex-wrap gap-2 text-[11px]">
+                            {(day?.hotels ?? []).map((h: any, hi: number) => (
+                              <span key={`dh-${hi}`} className="rounded-lg bg-peach/60 px-2.5 py-1 font-semibold text-navy">Hotel: {h?.name}</span>
+                            ))}
+                            {(day?.activities ?? []).map((a: any, ai: number) => (
+                              <span key={`da-${ai}`} className="rounded-lg bg-lavender px-2.5 py-1 font-semibold text-navy">Activity: {a?.name}</span>
+                            ))}
+                            {(day?.transfers ?? []).map((t: any, ti: number) => (
+                              <span key={`dt-${ti}`} className="rounded-lg bg-[#f3f5fa] px-2.5 py-1 font-semibold text-navy">Transfer: {t?.title}</span>
+                            ))}
+                            {(day?.items ?? []).map((it: any, ii: number) => (
+                              <span key={`di-${ii}`} className="rounded-lg bg-[#f3f5fa] px-2.5 py-1 font-semibold text-navy">{it?.title}</span>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted">Day-by-day itinerary details will be shared by your travel expert shortly.</p>
+                  )}
                 </div>
               )}
 

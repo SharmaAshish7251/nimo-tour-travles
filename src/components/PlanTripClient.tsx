@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { haversineKm, resolveCityCoords } from "@/lib/geo";
@@ -49,6 +49,24 @@ interface DayPlan {
   expanded: boolean;
 }
 
+function getLocalDateStr(offsetDays = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function addDaysStr(baseDate: string, days: number): string {
+  const [y, m, d] = (baseDate || getLocalDateStr()).split("-").map(Number);
+  const dt = new Date(y || 2026, (m || 1) - 1, (d || 1) + days);
+  const yy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getDate()).padStart(2, "0");
+  return `${yy}-${mm}-${dd}`;
+}
+
 export function PlanTripClient({
   catalog,
 }: {
@@ -58,12 +76,46 @@ export function PlanTripClient({
   const { user, showToast } = useApp();
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
-  // Step 1: Setup (matches Figma Plan your trip 3401:982)
+  // Step 1: Setup — dynamically initialized to user's current local day (no back-date booking)
+  const [today, setToday] = useState<string>("");
   const [tripName, setTripName] = useState("My Adventures Trip 01");
   const [description, setDescription] = useState("Custom multi-city holiday curated with NIMO-Travels.");
-  const [startDate, setStartDate] = useState("2025-07-12");
-  const [endDate, setEndDate] = useState("2025-07-17");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [pax, setPax] = useState({ adults: 2, children: 0, infants: 0, seniorCitizens: 0 });
+
+  useEffect(() => {
+    const currentDay = getLocalDateStr(0);
+    setToday(currentDay);
+    setStartDate((prev) => (!prev || prev < currentDay ? currentDay : prev));
+    setEndDate((prev) => (!prev || prev < currentDay ? getLocalDateStr(5) : prev));
+  }, []);
+
+  const handleStartDateChange = (val: string) => {
+    const minDay = today || getLocalDateStr(0);
+    if (!val) return;
+    if (val < minDay) {
+      showToast("Back-date booking is not allowed. Picked today instead.", "error");
+      setStartDate(minDay);
+      if (endDate && endDate < minDay) setEndDate(addDaysStr(minDay, 5));
+      return;
+    }
+    setStartDate(val);
+    if (!endDate || endDate < val) {
+      setEndDate(addDaysStr(val, 5));
+    }
+  };
+
+  const handleEndDateChange = (val: string) => {
+    const minEnd = startDate || today || getLocalDateStr(0);
+    if (!val) return;
+    if (val < minEnd) {
+      showToast("End date cannot be earlier than start date.", "error");
+      setEndDate(minEnd);
+      return;
+    }
+    setEndDate(val);
+  };
 
   // Step 2: Stops (matches Figma Add location)
   const [stops, setStops] = useState<Stop[]>([
@@ -133,6 +185,17 @@ export function PlanTripClient({
   );
 
   const handleSubmitQuote = async () => {
+    const minDay = today || getLocalDateStr(0);
+    if (startDate && startDate < minDay) {
+      showToast("Back-date booking is not allowed. Please select today or a future date.", "error");
+      setStep(1);
+      return;
+    }
+    if (endDate && startDate && endDate < startDate) {
+      showToast("End date cannot be before start date.", "error");
+      setStep(1);
+      return;
+    }
     setSubmitting(true);
     try {
       const tripRes = await fetch("/api/trips", {
@@ -172,6 +235,7 @@ export function PlanTripClient({
           quotedPriceBase: estimatedTotal,
           message: description,
           customTripId: tripData?.trip?._id,
+          itineraryDays: days,
         }),
       });
       const enqData = await enqRes.json();
@@ -261,20 +325,28 @@ export function PlanTripClient({
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="mb-1 block text-xs font-bold text-navy">Trip Start Date</label>
+                    <label htmlFor="trip-start-date" className="mb-1 block text-xs font-bold text-navy">
+                      Trip Start Date
+                    </label>
                     <input
+                      id="trip-start-date"
                       type="date"
+                      min={today || undefined}
                       value={startDate}
-                      onChange={(e) => setStartDate(e.target.value)}
+                      onChange={(e) => handleStartDateChange(e.target.value)}
                       className="w-full border-b border-[#e2e5ef] py-2 text-sm outline-none focus:border-primary"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-bold text-navy">Trip End Date</label>
+                    <label htmlFor="trip-end-date" className="mb-1 block text-xs font-bold text-navy">
+                      Trip End Date
+                    </label>
                     <input
+                      id="trip-end-date"
                       type="date"
+                      min={startDate || today || undefined}
                       value={endDate}
-                      onChange={(e) => setEndDate(e.target.value)}
+                      onChange={(e) => handleEndDateChange(e.target.value)}
                       className="w-full border-b border-[#e2e5ef] py-2 text-sm outline-none focus:border-primary"
                     />
                   </div>

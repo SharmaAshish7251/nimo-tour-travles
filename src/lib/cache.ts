@@ -8,6 +8,7 @@ export const CACHE_TAGS = {
   faqs: "vt-faqs",
   testimonials: "vt-testimonials",
   reviews: "vt-reviews",
+  settings: "vt-settings",
 } as const;
 
 export const CACHE_TTL = {

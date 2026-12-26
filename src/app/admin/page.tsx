@@ -32,9 +32,19 @@ import {
   faEye,
   faArrowRight,
   faCalendarDays,
+  faFileExcel,
+  faFilePdf,
 } from "@fortawesome/free-solid-svg-icons";
 import { useApp } from "@/components/AppProvider";
 import { formatPrice } from "@/lib/utils";
+import {
+  exportToExcel,
+  exportWorkbookExcel,
+  exportToPdf,
+  exportDetailPdf,
+  formatMoneyForExport,
+  type ExportColumn,
+} from "@/lib/exportData";
 
 type AdminSection =
   | "dashboard"
@@ -92,6 +102,7 @@ export default function AdminPage() {
   const [bkFilter, setBkFilter] = useState("all");
   const [selectedEnq, setSelectedEnq] = useState<any | null>(null);
   const [selectedBk, setSelectedBk] = useState<any | null>(null);
+  const [exporting, setExporting] = useState<string | null>(null);
 
   // Create Package Form
   const [newPkgOpen, setNewPkgOpen] = useState(false);
@@ -290,6 +301,128 @@ export default function AdminPage() {
     [destBreakdown]
   );
 
+  // Memoized Export Column Schemas
+  const enquiryColumns = useMemo<ExportColumn<any>[]>(
+    () => [
+      { header: "Ref Code", key: "referenceCode" },
+      { header: "Customer Name", key: "customerName" },
+      { header: "Email", key: "customerEmail" },
+      { header: "Phone", key: "customerPhone" },
+      { header: "Source", getValue: (r) => String(r?.source ?? "").replace(/_/g, " ") },
+      { header: "Trip Title", key: "title" },
+      { header: "Route / Dest", getValue: (r) => r?.routeSummary || r?.destination || "" },
+      { header: "Dates", getValue: (r) => `${r?.startDate || "Flexible"} to ${r?.endDate || "Flexible"}` },
+      { header: "Adults", getValue: (r) => Number(r?.pax?.adults) || 0 },
+      { header: `Quote (${currency})`, getValue: (r) => formatMoneyForExport(Number(r?.quotedPriceBase) || 0, currency) },
+      { header: "Agent", key: "assignedAgentName" },
+      { header: "Status", key: "status" },
+    ],
+    [currency]
+  );
+
+  const bookingColumns = useMemo<ExportColumn<any>[]>(
+    () => [
+      { header: "Ref Code", key: "referenceCode" },
+      { header: "Customer Name", key: "customerName" },
+      { header: "Email", key: "customerEmail" },
+      { header: "Phone", key: "customerPhone" },
+      { header: "Package", key: "title" },
+      { header: "Travel Dates", getValue: (r) => `${r?.startDate || "TBD"} to ${r?.endDate || "TBD"}` },
+      { header: `Total (${currency})`, getValue: (r) => formatMoneyForExport(Number(r?.totalPriceBase) || 0, currency) },
+      { header: `Collected (${currency})`, getValue: (r) => formatMoneyForExport(Number(r?.paidAmountBase) || 0, currency) },
+      {
+        header: `Balance Due (${currency})`,
+        getValue: (r) =>
+          formatMoneyForExport(
+            Math.max(0, (Number(r?.totalPriceBase) || 0) - (Number(r?.paidAmountBase) || 0)),
+            currency
+          ),
+      },
+      { header: "Payment Status", key: "paymentStatus" },
+      { header: "Trip Status", key: "status" },
+      { header: "Agent", key: "assignedAgentName" },
+    ],
+    [currency]
+  );
+
+  const packageColumns = useMemo<ExportColumn<any>[]>(
+    () => [
+      { header: "Title", key: "title" },
+      { header: "Destination", key: "destinationName" },
+      { header: "Duration", getValue: (r) => `${Number(r?.nights) || 0}N/${Number(r?.days) || 0}D` },
+      { header: "Type", key: "packageType" },
+      { header: "Stars", getValue: (r) => `${Number(r?.hotelStarCategory) || 4} Star` },
+      { header: "Rating", getValue: (r) => Number(r?.ratingAvg) || 0 },
+      { header: `Price (${currency})`, getValue: (r) => formatMoneyForExport(Number(r?.basePricePerPerson) || 0, currency) },
+      { header: `Original (${currency})`, getValue: (r) => formatMoneyForExport(Number(r?.originalPricePerPerson) || 0, currency) },
+      { header: "Status", key: "status" },
+    ],
+    [currency]
+  );
+
+  const destinationColumns = useMemo<ExportColumn<any>[]>(
+    () => [
+      { header: "Name", key: "name" },
+      { header: "Country", key: "country" },
+      { header: "Region", key: "region" },
+      { header: "Tour Count", getValue: (r) => Number(r?.tourCount) || 0 },
+      { header: "Trending", key: "isTrending" },
+      { header: "Featured", key: "isFeatured" },
+    ],
+    []
+  );
+
+  const userColumns = useMemo<ExportColumn<any>[]>(
+    () => [
+      { header: "Name", key: "name" },
+      { header: "Email", key: "email" },
+      { header: "Phone", key: "phone" },
+      { header: "Role", key: "role" },
+      { header: "Currency", key: "preferredCurrency" },
+    ],
+    []
+  );
+
+  const runExport = async (key: string, fn: () => Promise<void>, label: string) => {
+    setExporting(key);
+    try {
+      await fn();
+      showToast(`${label} downloaded!`);
+    } catch {
+      showToast(`Failed to export ${label}`, "error");
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const renderExportButtons = (
+    excelKey: string,
+    pdfKey: string,
+    onExcel: () => Promise<void>,
+    onPdf: () => Promise<void>
+  ) => (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        disabled={exporting !== null}
+        onClick={() => runExport(excelKey, onExcel, "Excel report")}
+        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-600 hover:text-white disabled:opacity-50"
+      >
+        <FontAwesomeIcon icon={faFileExcel} className="h-3.5 w-3.5" aria-hidden="true" />
+        {exporting === excelKey ? "Exporting..." : "Export Excel"}
+      </button>
+      <button
+        type="button"
+        disabled={exporting !== null}
+        onClick={() => runExport(pdfKey, onPdf, "PDF report")}
+        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-bold text-red-700 transition hover:bg-red-600 hover:text-white disabled:opacity-50"
+      >
+        <FontAwesomeIcon icon={faFilePdf} className="h-3.5 w-3.5" aria-hidden="true" />
+        {exporting === pdfKey ? "Exporting..." : "Export PDF"}
+      </button>
+    </div>
+  );
+
   const sidebarContent = (
     <>
       <div className="flex items-center justify-between border-b border-navy-border px-5 py-5">
@@ -441,17 +574,42 @@ export default function AdminPage() {
                         Real-time travel revenue, enquiry pipeline &amp; fulfillment alerts
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSection("packages");
-                        setNewPkgOpen(true);
-                      }}
-                      className="btn-primary text-xs"
-                    >
-                      <FontAwesomeIcon icon={faPlus} className="h-3.5 w-3.5" aria-hidden="true" />
-                      New Package
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {renderExportButtons(
+                        "dash-xlsx",
+                        "dash-pdf",
+                        () =>
+                          exportWorkbookExcel({
+                            fileName: "operations-summary",
+                            sheets: [
+                              { sheetName: "Bookings", columns: bookingColumns, rows: bookings },
+                              { sheetName: "Enquiries", columns: enquiryColumns, rows: enquiries },
+                              { sheetName: "Packages", columns: packageColumns, rows: packages },
+                              { sheetName: "Destinations", columns: destinationColumns, rows: destinations },
+                              { sheetName: "Users", columns: userColumns, rows: users },
+                            ],
+                          }),
+                        () =>
+                          exportToPdf({
+                            title: "Operations Summary — Bookings & Revenue",
+                            subtitle: `TTV: ${formatMoneyForExport(Number(stats?.revenue) || 0, currency)} | Conversion: ${Number(stats?.conversionRate) || 0}%`,
+                            fileName: "operations-summary",
+                            columns: bookingColumns,
+                            rows: bookings,
+                          })
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSection("packages");
+                          setNewPkgOpen(true);
+                        }}
+                        className="btn-primary text-xs"
+                      >
+                        <FontAwesomeIcon icon={faPlus} className="h-3.5 w-3.5" aria-hidden="true" />
+                        New Package
+                      </button>
+                    </div>
                   </div>
 
                   {/* KPI Cards */}
@@ -665,7 +823,26 @@ export default function AdminPage() {
                       <h1 className="text-2xl font-extrabold text-navy">Enquiries &amp; Lead CRM</h1>
                       <p className="text-xs text-muted">Click any lead to update quote, assign agent, or convert to booking</p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {renderExportButtons(
+                        "enq-xlsx",
+                        "enq-pdf",
+                        () =>
+                          exportToExcel({
+                            fileName: "enquiries",
+                            sheetName: "Enquiries",
+                            columns: enquiryColumns,
+                            rows: filteredEnquiries,
+                          }),
+                        () =>
+                          exportToPdf({
+                            title: "Enquiries & Lead CRM Report",
+                            subtitle: `Filter: ${enqFilter.toUpperCase()}`,
+                            fileName: "enquiries",
+                            columns: enquiryColumns,
+                            rows: filteredEnquiries,
+                          })
+                      )}
                       <button
                         type="button"
                         onClick={() => setEnqView("table")}
@@ -797,9 +974,30 @@ export default function AdminPage() {
               {/* ========== BOOKINGS & OPERATIONS ========== */}
               {section === "bookings" && (
                 <div className="space-y-4">
-                  <div>
-                    <h1 className="text-2xl font-extrabold text-navy">Bookings &amp; Operations</h1>
-                    <p className="text-xs text-muted">Track departures, payments, balance due &amp; fulfillment status</p>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h1 className="text-2xl font-extrabold text-navy">Bookings &amp; Operations</h1>
+                      <p className="text-xs text-muted">Track departures, payments, balance due &amp; fulfillment status</p>
+                    </div>
+                    {renderExportButtons(
+                      "bk-xlsx",
+                      "bk-pdf",
+                      () =>
+                        exportToExcel({
+                          fileName: "bookings",
+                          sheetName: "Bookings",
+                          columns: bookingColumns,
+                          rows: filteredBookings,
+                        }),
+                      () =>
+                        exportToPdf({
+                          title: "Bookings & Operations Report",
+                          subtitle: `Filter: ${bkFilter.toUpperCase()}`,
+                          fileName: "bookings",
+                          columns: bookingColumns,
+                          rows: filteredBookings,
+                        })
+                    )}
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {["all", "upcoming", "completed", "cancelled"].map((st) => (
@@ -896,10 +1094,30 @@ export default function AdminPage() {
                       <h1 className="text-2xl font-extrabold text-navy">Packages Catalog</h1>
                       <p className="text-xs text-muted">{filteredPackages.length} holiday packages in MongoDB Atlas</p>
                     </div>
-                    <button type="button" onClick={() => setNewPkgOpen((s) => !s)} className="btn-primary text-xs">
-                      <FontAwesomeIcon icon={faPlus} className="h-3.5 w-3.5" aria-hidden="true" />
-                      {newPkgOpen ? "Close Form" : "Add Package"}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {renderExportButtons(
+                        "pkg-xlsx",
+                        "pkg-pdf",
+                        () =>
+                          exportToExcel({
+                            fileName: "packages",
+                            sheetName: "Packages",
+                            columns: packageColumns,
+                            rows: filteredPackages,
+                          }),
+                        () =>
+                          exportToPdf({
+                            title: "Holiday Packages Catalog",
+                            fileName: "packages",
+                            columns: packageColumns,
+                            rows: filteredPackages,
+                          })
+                      )}
+                      <button type="button" onClick={() => setNewPkgOpen((s) => !s)} className="btn-primary text-xs">
+                        <FontAwesomeIcon icon={faPlus} className="h-3.5 w-3.5" aria-hidden="true" />
+                        {newPkgOpen ? "Close Form" : "Add Package"}
+                      </button>
+                    </div>
                   </div>
 
                   {newPkgOpen && (
@@ -1012,7 +1230,28 @@ export default function AdminPage() {
               {/* ========== DESTINATIONS ========== */}
               {section === "destinations" && (
                 <div className="space-y-4">
-                  <h1 className="text-2xl font-extrabold text-navy">Destinations ({destinations.length})</h1>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h1 className="text-2xl font-extrabold text-navy">Destinations ({destinations.length})</h1>
+                    {renderExportButtons(
+                      "dest-xlsx",
+                      "dest-pdf",
+                      () =>
+                        exportToExcel({
+                          fileName: "destinations",
+                          sheetName: "Destinations",
+                          columns: destinationColumns,
+                          rows: destinations,
+                        }),
+                      () =>
+                        exportToPdf({
+                          title: "Destinations Directory",
+                          fileName: "destinations",
+                          columns: destinationColumns,
+                          rows: destinations,
+                          orientation: "portrait",
+                        })
+                    )}
+                  </div>
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     {destinations.map((d) => (
                       <div key={d.slug} className="card-vt overflow-hidden">
@@ -1066,7 +1305,28 @@ export default function AdminPage() {
               {/* ========== USERS & AGENTS ========== */}
               {section === "users" && (
                 <div className="space-y-4">
-                  <h1 className="text-2xl font-extrabold text-navy">Users &amp; Travel Agents ({users.length})</h1>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h1 className="text-2xl font-extrabold text-navy">Users &amp; Travel Agents ({users.length})</h1>
+                    {renderExportButtons(
+                      "usr-xlsx",
+                      "usr-pdf",
+                      () =>
+                        exportToExcel({
+                          fileName: "users",
+                          sheetName: "Users",
+                          columns: userColumns,
+                          rows: users,
+                        }),
+                      () =>
+                        exportToPdf({
+                          title: "Users & Travel Agents Directory",
+                          fileName: "users",
+                          columns: userColumns,
+                          rows: users,
+                          orientation: "portrait",
+                        })
+                    )}
+                  </div>
                   <div className="card-vt overflow-x-auto">
                     <table className="w-full text-left text-xs">
                       <thead className="border-b bg-[#f8f9fc] text-[11px] uppercase text-muted">
@@ -1196,19 +1456,28 @@ export default function AdminPage() {
 
               {/* Customer Information */}
               <div className="rounded-2xl border border-[#eceef4] bg-[#f8f9fc] p-4 text-xs">
-                <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted">Customer Information</p>
-                <p className="text-sm font-bold text-navy">{selectedEnq.customerName || "Guest"}</p>
-                <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-gray-600">
-                  <a href={`mailto:${selectedEnq.customerEmail || ""}`} className="font-medium text-blue-600 hover:underline">
-                    {selectedEnq.customerEmail || "No email"}
-                  </a>
-                  {selectedEnq.customerPhone ? (
-                    <a href={`tel:${selectedEnq.customerPhone}`} className="font-medium text-primary hover:underline">
-                      {selectedEnq.customerPhone}
+                <p className="mb-3 text-[10px] font-bold uppercase tracking-wider text-muted">Customer Information</p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Full Name</p>
+                    <p className="mt-0.5 text-sm font-bold text-navy">{selectedEnq.customerName || "Guest"}</p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Email</p>
+                    <a href={`mailto:${selectedEnq.customerEmail || ""}`} className="mt-0.5 block truncate font-medium text-blue-600 hover:underline">
+                      {selectedEnq.customerEmail || "No email"}
                     </a>
-                  ) : (
-                    <span className="text-muted">No phone provided</span>
-                  )}
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Phone</p>
+                    {selectedEnq.customerPhone ? (
+                      <a href={`tel:${selectedEnq.customerPhone}`} className="mt-0.5 block font-medium text-primary hover:underline">
+                        {selectedEnq.customerPhone}
+                      </a>
+                    ) : (
+                      <span className="mt-0.5 block text-muted">No phone provided</span>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -1292,9 +1561,61 @@ export default function AdminPage() {
             </div>
 
             <div className="space-y-2 border-t bg-[#f8f9fc] p-5">
-              <button type="button" onClick={handleSaveEnquiry} className="btn-primary w-full text-xs">
-                Save Enquiry Changes
-              </button>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button type="button" onClick={handleSaveEnquiry} className="btn-primary w-full text-xs">
+                  Save Enquiry Changes
+                </button>
+                <button
+                  type="button"
+                  disabled={exporting !== null}
+                  onClick={() =>
+                    runExport(
+                      "single-enq-pdf",
+                      () =>
+                        exportDetailPdf({
+                          docTitle: "Enquiry Details Sheet",
+                          referenceCode: selectedEnq.referenceCode || "ENQ",
+                          statusLabel: selectedEnq.status,
+                          fileName: `enquiry-${selectedEnq.referenceCode || "detail"}`,
+                          sections: [
+                            {
+                              heading: "Trip Summary",
+                              rows: [
+                                ["Title", selectedEnq.title || "—"],
+                                ["Route / Destination", selectedEnq.subtitle || selectedEnq.routeSummary || selectedEnq.destination || "—"],
+                                ["Source", String(selectedEnq.source ?? "—").replace(/_/g, " ")],
+                                ["Dates", `${selectedEnq.startDate || "Flexible"} to ${selectedEnq.endDate || "Flexible"}`],
+                                ["Duration", `${selectedEnq.nights ?? 4}N / ${selectedEnq.days ?? 5}D`],
+                                ["Travellers (Pax)", `${selectedEnq.pax?.adults ?? 2} Adults, ${selectedEnq.pax?.children ?? 0} Children, ${selectedEnq.pax?.infants ?? 0} Infants`],
+                              ],
+                            },
+                            {
+                              heading: "Customer Information",
+                              rows: [
+                                ["Full Name", selectedEnq.customerName || "Guest"],
+                                ["Email", selectedEnq.customerEmail || "—"],
+                                ["Phone", selectedEnq.customerPhone || "—"],
+                              ],
+                            },
+                            {
+                              heading: "CRM & Quote",
+                              rows: [
+                                ["Quoted Price", formatMoneyForExport(Number(selectedEnq.quotedPriceBase) || 0, currency)],
+                                ["Assigned Agent", selectedEnq.assignedAgentName || "Unassigned"],
+                                ["Message", selectedEnq.message || "—"],
+                              ],
+                            },
+                          ],
+                        }),
+                      "Enquiry PDF"
+                    )
+                  }
+                  className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-4 py-2 text-xs font-bold text-red-700 transition hover:bg-red-600 hover:text-white disabled:opacity-50"
+                >
+                  <FontAwesomeIcon icon={faFilePdf} className="h-3.5 w-3.5" aria-hidden="true" />
+                  {exporting === "single-enq-pdf" ? "Generating..." : "Download PDF"}
+                </button>
+              </div>
               {selectedEnq.status !== "converted" && selectedEnq._id && (
                 <button type="button" onClick={() => handleConvertEnquiry(selectedEnq._id)} className="w-full rounded-full bg-navy py-2.5 text-xs font-bold text-white transition hover:bg-navy-soft">
                   Convert → Confirmed Booking
@@ -1350,10 +1671,29 @@ export default function AdminPage() {
 
               {/* Customer Info */}
               <div className="rounded-2xl border border-[#eceef4] bg-[#f8f9fc] p-4 text-xs">
-                <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted">Customer Information</p>
-                <p className="text-sm font-bold text-navy">{selectedBk.customerName || "Guest"}</p>
-                <p className="text-gray-600">{selectedBk.customerEmail || "—"}</p>
-                {selectedBk.customerPhone && <p className="text-gray-600">{selectedBk.customerPhone}</p>}
+                <p className="mb-3 text-[10px] font-bold uppercase tracking-wider text-muted">Customer Information</p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Full Name</p>
+                    <p className="mt-0.5 text-sm font-bold text-navy">{selectedBk.customerName || "Guest"}</p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Email</p>
+                    <a href={`mailto:${selectedBk.customerEmail || ""}`} className="mt-0.5 block truncate font-medium text-blue-600 hover:underline">
+                      {selectedBk.customerEmail || "No email"}
+                    </a>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Phone</p>
+                    {selectedBk.customerPhone ? (
+                      <a href={`tel:${selectedBk.customerPhone}`} className="mt-0.5 block font-medium text-primary hover:underline">
+                        {selectedBk.customerPhone}
+                      </a>
+                    ) : (
+                      <span className="mt-0.5 block text-muted">No phone provided</span>
+                    )}
+                  </div>
+                </div>
               </div>
 
               {/* Financial Summary */}
@@ -1436,9 +1776,77 @@ export default function AdminPage() {
                 </div>
               </div>
             </div>
-            <div className="border-t p-5">
+            <div className="grid grid-cols-1 gap-2 border-t bg-[#f8f9fc] p-5 sm:grid-cols-2">
               <button type="button" onClick={handleSaveBooking} className="btn-primary w-full text-xs">
                 Save Booking Updates
+              </button>
+              <button
+                type="button"
+                disabled={exporting !== null}
+                onClick={() =>
+                  runExport(
+                    "single-bk-pdf",
+                    () =>
+                      exportDetailPdf({
+                        docTitle: "Booking Summary & Operations Sheet",
+                        referenceCode: selectedBk.referenceCode || "BK",
+                        statusLabel: selectedBk.status,
+                        fileName: `booking-${selectedBk.referenceCode || "detail"}`,
+                        sections: [
+                          {
+                            heading: "Trip Details",
+                            rows: [
+                              ["Package", selectedBk.title || "—"],
+                              ["Route", selectedBk.routeSummary || "—"],
+                              ["Travel Dates", `${selectedBk.startDate || "TBD"} to ${selectedBk.endDate || "TBD"}`],
+                              ["Duration", `${selectedBk.nights ?? 4}N / ${selectedBk.days ?? 5}D`],
+                              ["Travellers (Pax)", `${selectedBk.pax?.adults ?? 2} Adults, ${selectedBk.pax?.children ?? 0} Children`],
+                              ["Assigned Agent", selectedBk.assignedAgentName || "Unassigned"],
+                            ],
+                          },
+                          {
+                            heading: "Customer Information",
+                            rows: [
+                              ["Full Name", selectedBk.customerName || "Guest"],
+                              ["Email", selectedBk.customerEmail || "—"],
+                              ["Phone", selectedBk.customerPhone || "—"],
+                            ],
+                          },
+                          {
+                            heading: "Payment Summary",
+                            rows: [
+                              ["Payment Status", String(selectedBk.paymentStatus ?? "unpaid").toUpperCase()],
+                              ["Total Price", formatMoneyForExport(Number(selectedBk.totalPriceBase) || 0, currency)],
+                              ["Amount Collected", formatMoneyForExport(Number(selectedBk.paidAmountBase) || 0, currency)],
+                              [
+                                "Balance Due",
+                                formatMoneyForExport(
+                                  Math.max(0, (Number(selectedBk.totalPriceBase) || 0) - (Number(selectedBk.paidAmountBase) || 0)),
+                                  currency
+                                ),
+                              ],
+                            ],
+                          },
+                          ...(Array.isArray(selectedBk.travellers) && selectedBk.travellers.length > 0
+                            ? [
+                                {
+                                  heading: "Travellers",
+                                  rows: selectedBk.travellers.map((tr: any, i: number): [string, string] => [
+                                    `Traveller ${i + 1}`,
+                                    `${tr?.fullName || "Guest"} (${tr?.type || "adult"}) — Passport: ${tr?.passportNumber || "Pending"}`,
+                                  ]),
+                                },
+                              ]
+                            : []),
+                        ],
+                      }),
+                    "Booking PDF"
+                  )
+                }
+                className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-4 py-2 text-xs font-bold text-red-700 transition hover:bg-red-600 hover:text-white disabled:opacity-50"
+              >
+                <FontAwesomeIcon icon={faFilePdf} className="h-3.5 w-3.5" aria-hidden="true" />
+                {exporting === "single-bk-pdf" ? "Generating..." : "Download PDF"}
               </button>
             </div>
           </div>
