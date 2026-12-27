@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { getPackagesList } from "@/lib/queries";
+import { getPackagesList, getPageConfig } from "@/lib/queries";
 import { buildPageMetadata } from "@/lib/seo";
-import { PackagesClient } from "@/components/PackagesClient";
+import { PackagesPageShell } from "@/components/PackagesPageShell";
 
 export const revalidate = 60;
 
@@ -15,13 +15,17 @@ export default async function PackagesPage({
   searchParams: Promise<{ destination?: string; theme?: string; q?: string }>;
 }) {
   const sp = await searchParams;
-  const packages = await getPackagesList({});
+  const [packages, pageConfig] = await Promise.all([
+    getPackagesList({}),
+    getPageConfig("packages"),
+  ]);
   return (
-    <PackagesClient
+    <PackagesPageShell
       initialPackages={packages}
-      initialDestination={sp.destination}
-      initialTheme={sp.theme}
-      initialQuery={sp.q}
+      initialDestination={sp.destination ?? ""}
+      initialTheme={sp.theme ?? ""}
+      initialQuery={sp.q ?? ""}
+      pageConfig={pageConfig}
     />
   );
 }

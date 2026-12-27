@@ -21,6 +21,8 @@ import {
   faCircleCheck,
   faTriangleExclamation,
   faGlobe,
+  faPlus,
+  faTrash,
 } from "@fortawesome/free-solid-svg-icons";
 import { ImageUploadField } from "./ImageUploadField";
 import { TravelLoader } from "@/components/TravelLoader";
@@ -558,9 +560,47 @@ export function PageBuilderPanel({ showToast }: Props) {
                             <p className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
                               Carousel Controls
                             </p>
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                               <div>
-                                <label className="mb-1 block font-bold text-navy">Cards Visible (Desktop)</label>
+                                <label className="mb-1 block font-bold text-navy">Cards (Mobile)</label>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={3}
+                                  step={1}
+                                  value={Math.min(3, Math.max(1, Math.round(Number(sec.extra?.visibleMobile) || 2)))}
+                                  onChange={(e) =>
+                                    updateSection(sec.id, {
+                                      extra: {
+                                        ...(sec.extra ?? {}),
+                                        visibleMobile: Math.min(3, Math.max(1, Math.round(Number(e.target.value) || 2))),
+                                      },
+                                    })
+                                  }
+                                  className="w-full rounded-xl border border-[#e3e6ee] bg-white px-3 py-2 outline-none focus:border-primary"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block font-bold text-navy">Cards (Tablet)</label>
+                                <input
+                                  type="number"
+                                  min={2}
+                                  max={4}
+                                  step={1}
+                                  value={Math.min(4, Math.max(2, Math.round(Number(sec.extra?.visibleTablet) || 3)))}
+                                  onChange={(e) =>
+                                    updateSection(sec.id, {
+                                      extra: {
+                                        ...(sec.extra ?? {}),
+                                        visibleTablet: Math.min(4, Math.max(2, Math.round(Number(e.target.value) || 3))),
+                                      },
+                                    })
+                                  }
+                                  className="w-full rounded-xl border border-[#e3e6ee] bg-white px-3 py-2 outline-none focus:border-primary"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block font-bold text-navy">Cards (Desktop)</label>
                                 <input
                                   type="number"
                                   min={3}
@@ -579,7 +619,7 @@ export function PageBuilderPanel({ showToast }: Props) {
                                 />
                               </div>
                               <div>
-                                <label className="mb-1 block font-bold text-navy">Autoplay Speed (Seconds)</label>
+                                <label className="mb-1 block font-bold text-navy">Autoplay (Sec)</label>
                                 <input
                                   type="number"
                                   min={2}
@@ -638,6 +678,323 @@ export function PageBuilderPanel({ showToast }: Props) {
                                 />
                                 Show Dots
                               </label>
+                            </div>
+                          </div>
+                        )}
+
+                        {sec.id === "contact-hero" && (
+                          <div className="space-y-3 rounded-xl border border-primary/20 bg-white p-3.5">
+                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                              Quick Contact Details
+                            </p>
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                              <div>
+                                <label className="mb-1 block font-bold text-navy">Phone Number</label>
+                                <input
+                                  value={sec.extra?.phone ?? ""}
+                                  onChange={(e) =>
+                                    updateSection(sec.id, {
+                                      extra: { ...(sec.extra ?? {}), phone: e.target.value },
+                                    })
+                                  }
+                                  placeholder="+91 12345 78901"
+                                  className="w-full rounded-xl border border-[#e3e6ee] px-3 py-2 outline-none focus:border-primary"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block font-bold text-navy">Email Address</label>
+                                <input
+                                  value={sec.extra?.email ?? ""}
+                                  onChange={(e) =>
+                                    updateSection(sec.id, {
+                                      extra: { ...(sec.extra ?? {}), email: e.target.value },
+                                    })
+                                  }
+                                  placeholder="info@nimotravels.com"
+                                  className="w-full rounded-xl border border-[#e3e6ee] px-3 py-2 outline-none focus:border-primary"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block font-bold text-navy">Support Label</label>
+                                <input
+                                  value={sec.extra?.chatLabel ?? ""}
+                                  onChange={(e) =>
+                                    updateSection(sec.id, {
+                                      extra: { ...(sec.extra ?? {}), chatLabel: e.target.value },
+                                    })
+                                  }
+                                  placeholder="Unhappy Concerns"
+                                  className="w-full rounded-xl border border-[#e3e6ee] px-3 py-2 outline-none focus:border-primary"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block font-bold text-navy">Support Link Text</label>
+                                <input
+                                  value={sec.extra?.chatButton ?? ""}
+                                  onChange={(e) =>
+                                    updateSection(sec.id, {
+                                      extra: { ...(sec.extra ?? {}), chatButton: e.target.value },
+                                    })
+                                  }
+                                  placeholder="Chat with us"
+                                  className="w-full rounded-xl border border-[#e3e6ee] px-3 py-2 outline-none focus:border-primary"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {sec.id === "contact-offices" && (
+                          <div className="space-y-3 rounded-xl border border-primary/20 bg-white p-3.5">
+                            <div className="flex items-center justify-between">
+                              <p className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                                Office Locations (Address, Email &amp; Phone)
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const list = Array.isArray(sec.extra?.offices) ? [...sec.extra.offices] : [];
+                                  list.push({
+                                    city: "New City",
+                                    address: "",
+                                    email: "info@nimotravels.com",
+                                    phone: "+91 12345 78901",
+                                    mapUrl: "",
+                                  });
+                                  updateSection(sec.id, {
+                                    extra: { ...(sec.extra ?? {}), offices: list },
+                                    limit: Math.max(Number(sec.limit) || 4, list.length),
+                                  });
+                                }}
+                                className="inline-flex items-center gap-1 rounded-full bg-peach px-3 py-1 text-[10px] font-bold text-primary hover:bg-primary hover:text-white"
+                              >
+                                <FontAwesomeIcon icon={faPlus} className="h-2.5 w-2.5" aria-hidden="true" />
+                                Add Office
+                              </button>
+                            </div>
+                            <div className="space-y-2.5">
+                              {(Array.isArray(sec.extra?.offices) ? sec.extra.offices : []).map((o: any, oi: number) => (
+                                <div key={oi} className="space-y-2 rounded-xl border border-[#e3e6ee] bg-[#fafbfe] p-3">
+                                  <div className="flex items-center justify-between">
+                                    <span className="font-bold text-navy">Office #{oi + 1}</span>
+                                    <button
+                                      type="button"
+                                      aria-label={`Remove office ${oi + 1}`}
+                                      onClick={() => {
+                                        const list = (Array.isArray(sec.extra?.offices) ? sec.extra.offices : []).filter(
+                                          (_: any, idx: number) => idx !== oi
+                                        );
+                                        updateSection(sec.id, {
+                                          extra: { ...(sec.extra ?? {}), offices: list },
+                                        });
+                                      }}
+                                      className="text-red-500 hover:text-red-700"
+                                    >
+                                      <FontAwesomeIcon icon={faTrash} className="h-3 w-3" aria-hidden="true" />
+                                    </button>
+                                  </div>
+                                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                    <input
+                                      placeholder="City (e.g. Delhi)"
+                                      value={o?.city ?? ""}
+                                      onChange={(e) => {
+                                        const list = [...(Array.isArray(sec.extra?.offices) ? sec.extra.offices : [])];
+                                        list[oi] = { ...(list[oi] ?? {}), city: e.target.value };
+                                        updateSection(sec.id, { extra: { ...(sec.extra ?? {}), offices: list } });
+                                      }}
+                                      className="rounded-lg border border-[#e3e6ee] bg-white px-2.5 py-1.5"
+                                    />
+                                    <input
+                                      placeholder="Email"
+                                      value={o?.email ?? ""}
+                                      onChange={(e) => {
+                                        const list = [...(Array.isArray(sec.extra?.offices) ? sec.extra.offices : [])];
+                                        list[oi] = { ...(list[oi] ?? {}), email: e.target.value };
+                                        updateSection(sec.id, { extra: { ...(sec.extra ?? {}), offices: list } });
+                                      }}
+                                      className="rounded-lg border border-[#e3e6ee] bg-white px-2.5 py-1.5"
+                                    />
+                                    <input
+                                      placeholder="Phone Number"
+                                      value={o?.phone ?? ""}
+                                      onChange={(e) => {
+                                        const list = [...(Array.isArray(sec.extra?.offices) ? sec.extra.offices : [])];
+                                        list[oi] = { ...(list[oi] ?? {}), phone: e.target.value };
+                                        updateSection(sec.id, { extra: { ...(sec.extra ?? {}), offices: list } });
+                                      }}
+                                      className="rounded-lg border border-[#e3e6ee] bg-white px-2.5 py-1.5"
+                                    />
+                                  </div>
+                                  <textarea
+                                    rows={2}
+                                    placeholder="Full street address..."
+                                    value={o?.address ?? ""}
+                                    onChange={(e) => {
+                                      const list = [...(Array.isArray(sec.extra?.offices) ? sec.extra.offices : [])];
+                                      list[oi] = { ...(list[oi] ?? {}), address: e.target.value };
+                                      updateSection(sec.id, { extra: { ...(sec.extra ?? {}), offices: list } });
+                                    }}
+                                    className="w-full rounded-lg border border-[#e3e6ee] bg-white px-2.5 py-1.5"
+                                  />
+                                  <input
+                                    type="url"
+                                    placeholder="Google Maps link (defaults to # if blank)"
+                                    value={o?.mapUrl ?? ""}
+                                    onChange={(e) => {
+                                      const list = [...(Array.isArray(sec.extra?.offices) ? sec.extra.offices : [])];
+                                      list[oi] = { ...(list[oi] ?? {}), mapUrl: e.target.value };
+                                      updateSection(sec.id, { extra: { ...(sec.extra ?? {}), offices: list } });
+                                    }}
+                                    className="w-full rounded-lg border border-[#e3e6ee] bg-white px-2.5 py-1.5"
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {sec.id === "about-stats" && (
+                          <div className="space-y-2.5 rounded-xl border border-primary/20 bg-white p-3.5">
+                            <div className="flex items-center justify-between">
+                              <p className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                                Metrics Cards
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const list = Array.isArray(sec.extra?.stats) ? [...sec.extra.stats] : [];
+                                  list.push({ value: "100+", label: "New Metric" });
+                                  updateSection(sec.id, {
+                                    extra: { ...(sec.extra ?? {}), stats: list },
+                                    limit: Math.max(Number(sec.limit) || 6, list.length),
+                                  });
+                                }}
+                                className="inline-flex items-center gap-1 rounded-full bg-peach px-3 py-1 text-[10px] font-bold text-primary hover:bg-primary hover:text-white"
+                              >
+                                <FontAwesomeIcon icon={faPlus} className="h-2.5 w-2.5" aria-hidden="true" />
+                                Add Metric
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                              {(Array.isArray(sec.extra?.stats) ? sec.extra.stats : []).map((st: any, si: number) => (
+                                <div key={si} className="flex items-center gap-2 rounded-lg border border-[#e3e6ee] bg-[#fafbfe] p-2">
+                                  <input
+                                    placeholder="Value (e.g. 240+)"
+                                    value={st?.value ?? ""}
+                                    onChange={(e) => {
+                                      const list = [...(Array.isArray(sec.extra?.stats) ? sec.extra.stats : [])];
+                                      list[si] = { ...(list[si] ?? {}), value: e.target.value };
+                                      updateSection(sec.id, { extra: { ...(sec.extra ?? {}), stats: list } });
+                                    }}
+                                    className="w-24 rounded-lg border border-[#e3e6ee] bg-white px-2 py-1"
+                                  />
+                                  <input
+                                    placeholder="Label"
+                                    value={st?.label ?? ""}
+                                    onChange={(e) => {
+                                      const list = [...(Array.isArray(sec.extra?.stats) ? sec.extra.stats : [])];
+                                      list[si] = { ...(list[si] ?? {}), label: e.target.value };
+                                      updateSection(sec.id, { extra: { ...(sec.extra ?? {}), stats: list } });
+                                    }}
+                                    className="min-w-0 flex-1 rounded-lg border border-[#e3e6ee] bg-white px-2 py-1"
+                                  />
+                                  <button
+                                    type="button"
+                                    aria-label={`Remove metric ${si + 1}`}
+                                    onClick={() => {
+                                      const list = (Array.isArray(sec.extra?.stats) ? sec.extra.stats : []).filter(
+                                        (_: any, idx: number) => idx !== si
+                                      );
+                                      updateSection(sec.id, { extra: { ...(sec.extra ?? {}), stats: list } });
+                                    }}
+                                    className="text-red-500 hover:text-red-700"
+                                  >
+                                    <FontAwesomeIcon icon={faTrash} className="h-3 w-3" aria-hidden="true" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {sec.id === "about-leaders" && (
+                          <div className="space-y-2.5 rounded-xl border border-primary/20 bg-white p-3.5">
+                            <div className="flex items-center justify-between">
+                              <p className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                                Leadership Team Cards
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const list = Array.isArray(sec.extra?.leaders) ? [...sec.extra.leaders] : [];
+                                  list.push({ name: "Team Member", role: "Role", img: "/images/figma/raw_13.jpeg" });
+                                  updateSection(sec.id, {
+                                    extra: { ...(sec.extra ?? {}), leaders: list },
+                                    limit: Math.max(Number(sec.limit) || 4, list.length),
+                                  });
+                                }}
+                                className="inline-flex items-center gap-1 rounded-full bg-peach px-3 py-1 text-[10px] font-bold text-primary hover:bg-primary hover:text-white"
+                              >
+                                <FontAwesomeIcon icon={faPlus} className="h-2.5 w-2.5" aria-hidden="true" />
+                                Add Leader
+                              </button>
+                            </div>
+                            <div className="space-y-2.5">
+                              {(Array.isArray(sec.extra?.leaders) ? sec.extra.leaders : []).map((ld: any, li: number) => (
+                                <div key={li} className="space-y-2 rounded-xl border border-[#e3e6ee] bg-[#fafbfe] p-3">
+                                  <div className="flex items-center justify-between">
+                                    <span className="font-bold text-navy">Leader #{li + 1}</span>
+                                    <button
+                                      type="button"
+                                      aria-label={`Remove leader ${li + 1}`}
+                                      onClick={() => {
+                                        const list = (Array.isArray(sec.extra?.leaders) ? sec.extra.leaders : []).filter(
+                                          (_: any, idx: number) => idx !== li
+                                        );
+                                        updateSection(sec.id, { extra: { ...(sec.extra ?? {}), leaders: list } });
+                                      }}
+                                      className="text-red-500 hover:text-red-700"
+                                    >
+                                      <FontAwesomeIcon icon={faTrash} className="h-3 w-3" aria-hidden="true" />
+                                    </button>
+                                  </div>
+                                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                    <input
+                                      placeholder="Full Name"
+                                      value={ld?.name ?? ""}
+                                      onChange={(e) => {
+                                        const list = [...(Array.isArray(sec.extra?.leaders) ? sec.extra.leaders : [])];
+                                        list[li] = { ...(list[li] ?? {}), name: e.target.value };
+                                        updateSection(sec.id, { extra: { ...(sec.extra ?? {}), leaders: list } });
+                                      }}
+                                      className="rounded-lg border border-[#e3e6ee] bg-white px-2.5 py-1.5"
+                                    />
+                                    <input
+                                      placeholder="Role / Title"
+                                      value={ld?.role ?? ""}
+                                      onChange={(e) => {
+                                        const list = [...(Array.isArray(sec.extra?.leaders) ? sec.extra.leaders : [])];
+                                        list[li] = { ...(list[li] ?? {}), role: e.target.value };
+                                        updateSection(sec.id, { extra: { ...(sec.extra ?? {}), leaders: list } });
+                                      }}
+                                      className="rounded-lg border border-[#e3e6ee] bg-white px-2.5 py-1.5"
+                                    />
+                                  </div>
+                                  <ImageUploadField
+                                    label="Photo"
+                                    value={ld?.img ?? ""}
+                                    onChange={(url) => {
+                                      const list = [...(Array.isArray(sec.extra?.leaders) ? sec.extra.leaders : [])];
+                                      list[li] = { ...(list[li] ?? {}), img: url };
+                                      updateSection(sec.id, { extra: { ...(sec.extra ?? {}), leaders: list } });
+                                    }}
+                                    folder="destinations"
+                                    placeholder="/images/figma/raw_13.jpeg"
+                                    fallbackSrc="/images/figma/raw_13.jpeg"
+                                    showToast={showToast}
+                                  />
+                                </div>
+                              ))}
                             </div>
                           </div>
                         )}
@@ -928,9 +1285,7 @@ export function PageBuilderPanel({ showToast }: Props) {
 
               {dirty && (
                 <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-[11px] font-semibold text-amber-800">
-                  {draft.slug === "home"
-                    ? "Live draft synced in preview — click Save to publish changes."
-                    : "Unsaved changes — click Save to update this live preview."}
+                  Live draft synced in preview — click <strong>Save</strong> to publish changes.
                 </div>
               )}
 

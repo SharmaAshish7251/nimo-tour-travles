@@ -285,6 +285,8 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
             intervalSec={Math.round(Number(sec.extra?.intervalSec) || 4)}
             showArrows={sec.extra?.showArrows !== false}
             showDots={sec.extra?.showDots !== false}
+            visibleMobile={Math.round(Number(sec.extra?.visibleMobile) || 2)}
+            visibleTablet={Math.round(Number(sec.extra?.visibleTablet) || 3)}
             visibleDesktop={Math.round(Number(sec.extra?.visibleDesktop) || 6)}
           />
         );

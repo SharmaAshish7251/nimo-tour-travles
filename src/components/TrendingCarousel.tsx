@@ -21,6 +21,8 @@ interface Props {
   intervalSec?: number;
   showArrows?: boolean;
   showDots?: boolean;
+  visibleMobile?: number;
+  visibleTablet?: number;
   visibleDesktop?: number;
 }
 
@@ -33,6 +35,8 @@ export function TrendingCarousel({
   intervalSec = 4,
   showArrows = true,
   showDots = true,
+  visibleMobile = 2,
+  visibleTablet = 3,
   visibleDesktop = 6,
 }: Props) {
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -40,6 +44,8 @@ export function TrendingCarousel({
   const [activeIndex, setActiveIndex] = useState(0);
 
   const safeCards = useMemo(() => (Array.isArray(cards) ? cards : []), [cards]);
+  const mobileCount = Math.min(3, Math.max(1, Math.round(Number(visibleMobile) || 2)));
+  const tabletCount = Math.min(4, Math.max(2, Math.round(Number(visibleTablet) || 3)));
   const desktopCount = Math.min(6, Math.max(3, Math.round(Number(visibleDesktop) || 6)));
   const speedMs = Math.max(2, Math.round(Number(intervalSec) || 4)) * 1000;
 
@@ -97,7 +103,21 @@ export function TrendingCarousel({
     setActiveIndex(Math.min(safeCards.length - 1, Math.max(0, approx)));
   };
 
-  // Exact card widths using CSS calc so desktop fits `visibleDesktop` cleanly without overflow
+  // Exact responsive card widths via static Tailwind classes (gap-4 = 16px)
+  const mobileBasisClass =
+    mobileCount === 1
+      ? "w-full"
+      : mobileCount === 3
+      ? "w-[calc((100%-32px)/3)]"
+      : "w-[calc((100%-16px)/2)]";
+
+  const tabletBasisClass =
+    tabletCount === 2
+      ? "sm:w-[calc((100%-16px)/2)]"
+      : tabletCount === 4
+      ? "sm:w-[calc((100%-48px)/4)]"
+      : "sm:w-[calc((100%-32px)/3)]";
+
   const desktopBasisClass =
     desktopCount === 3
       ? "lg:w-[calc((100%-32px)/3)]"
@@ -123,7 +143,7 @@ export function TrendingCarousel({
 
         <div className="flex items-center gap-3">
           {showArrows && safeCards.length > 2 && (
-            <div className="flex items-center gap-1.5">
+            <div className="hidden items-center gap-1.5 sm:flex">
               <button
                 type="button"
                 onClick={() => handleStep(-1)}
@@ -159,7 +179,7 @@ export function TrendingCarousel({
             <Link
               key={`${d.slug}-${d.name}-${idx}`}
               href={`/packages?destination=${d.slug}`}
-              className={`group relative h-[270px] w-[calc((100%-16px)/2)] shrink-0 snap-start overflow-hidden rounded-2xl shadow-card sm:w-[calc((100%-32px)/3)] ${desktopBasisClass}`}
+              className={`group relative h-[270px] shrink-0 snap-start overflow-hidden rounded-2xl shadow-card ${mobileBasisClass} ${tabletBasisClass} ${desktopBasisClass}`}
             >
               <img
                 src={d.img || "/images/figma/raw_20.png"}

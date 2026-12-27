@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
-import { getPlannerCatalog } from "@/lib/queries";
+import { getPageConfig, getPlannerCatalog } from "@/lib/queries";
 import { buildPageMetadata } from "@/lib/seo";
-import { PlanTripClient } from "@/components/PlanTripClient";
+import { PlanTripPageShell } from "@/components/PlanTripPageShell";
 
-export const revalidate = 300;
+export const revalidate = 60;
 
 export async function generateMetadata(): Promise<Metadata> {
   return buildPageMetadata("plan-trip");
 }
 
 export default async function PlanTripPage() {
-  const catalog = await getPlannerCatalog();
-  return <PlanTripClient catalog={catalog} />;
+  const [catalog, pageConfig] = await Promise.all([
+    getPlannerCatalog(),
+    getPageConfig("plan-trip"),
+  ]);
+  return <PlanTripPageShell catalog={catalog} pageConfig={pageConfig} />;
 }
