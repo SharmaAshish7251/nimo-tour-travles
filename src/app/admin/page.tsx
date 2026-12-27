@@ -65,6 +65,7 @@ import { CatalogPanel } from "@/components/admin/CatalogPanel";
 import { PageBuilderPanel } from "@/components/admin/PageBuilderPanel";
 import { ReviewsPanel } from "@/components/admin/ReviewsPanel";
 import { AuditLogPanel } from "@/components/admin/AuditLogPanel";
+import { TravelLoader } from "@/components/TravelLoader";
 import { DashboardPanel } from "@/components/admin/DashboardPanel";
 import { EnquiriesPanel } from "@/components/admin/EnquiriesPanel";
 import { BookingsPanel } from "@/components/admin/BookingsPanel";
@@ -732,10 +733,11 @@ export default function AdminPage() {
         {/* Body Content */}
         <main className="min-w-0 flex-1 p-4 sm:p-6">
           {loading ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="h-28 animate-pulse rounded-2xl bg-white" />
-              ))}
+            <div className="card-vt">
+              <TravelLoader
+                label="Preparing Operations Console..."
+                sublabel="Syncing bookings, enquiries & live catalog"
+              />
             </div>
           ) : (
             <>

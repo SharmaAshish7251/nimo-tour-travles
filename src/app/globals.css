@@ -82,3 +82,54 @@ body {
 .card-vt {
   @apply rounded-2xl border border-[#eceef4] bg-white shadow-card;
 }
+
+/* Flying aeroplane travel preloader animations */
+@keyframes nimo-plane-fly {
+  0% {
+    left: 6%;
+    transform: translate(-50%, -50%) translateY(6px) rotate(-8deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  50% {
+    left: 50%;
+    transform: translate(-50%, -50%) translateY(-10px) rotate(0deg);
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    left: 94%;
+    transform: translate(-50%, -50%) translateY(6px) rotate(8deg);
+    opacity: 0;
+  }
+}
+
+@keyframes nimo-cloud-drift {
+  0% {
+    transform: translateX(18px);
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translateX(-18px);
+    opacity: 0.35;
+  }
+}
+
+.nimo-plane-glide {
+  animation: nimo-plane-fly 2.4s ease-in-out infinite;
+}
+
+.nimo-cloud-a {
+  animation: nimo-cloud-drift 3.4s ease-in-out infinite alternate;
+}
+
+.nimo-cloud-b {
+  animation: nimo-cloud-drift 4.2s ease-in-out infinite alternate-reverse;
+}

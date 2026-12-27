@@ -23,6 +23,7 @@ import {
   faGlobe,
 } from "@fortawesome/free-solid-svg-icons";
 import { ImageUploadField } from "./ImageUploadField";
+import { TravelLoader } from "@/components/TravelLoader";
 import {
   DEFAULT_PAGES,
   getDefaultPageConfig,
@@ -352,7 +353,12 @@ export function PageBuilderPanel({ showToast }: Props) {
           </div>
 
           {loading ? (
-            <div className="card-vt py-14 text-center text-xs text-muted">Loading page builder configuration...</div>
+            <div className="card-vt">
+              <TravelLoader
+                label="Loading page builder configuration..."
+                sublabel="Preparing sections, live preview & SEO settings"
+              />
+            </div>
           ) : editorTab === "sections" ? (
             /* ========== DRAG & DROP SECTIONS BUILDER ========== */
             <div className="space-y-2.5">
@@ -546,6 +552,95 @@ export function PageBuilderPanel({ showToast }: Props) {
                             />
                           </div>
                         </div>
+
+                        {sec.id === "trending" && (
+                          <div className="space-y-3 rounded-xl border border-primary/20 bg-white p-3.5">
+                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                              Carousel Controls
+                            </p>
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                              <div>
+                                <label className="mb-1 block font-bold text-navy">Cards Visible (Desktop)</label>
+                                <input
+                                  type="number"
+                                  min={3}
+                                  max={6}
+                                  step={1}
+                                  value={Math.min(6, Math.max(3, Math.round(Number(sec.extra?.visibleDesktop) || 6)))}
+                                  onChange={(e) =>
+                                    updateSection(sec.id, {
+                                      extra: {
+                                        ...(sec.extra ?? {}),
+                                        visibleDesktop: Math.min(6, Math.max(3, Math.round(Number(e.target.value) || 6))),
+                                      },
+                                    })
+                                  }
+                                  className="w-full rounded-xl border border-[#e3e6ee] bg-white px-3 py-2 outline-none focus:border-primary"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block font-bold text-navy">Autoplay Speed (Seconds)</label>
+                                <input
+                                  type="number"
+                                  min={2}
+                                  max={15}
+                                  step={1}
+                                  value={Math.min(15, Math.max(2, Math.round(Number(sec.extra?.intervalSec) || 4)))}
+                                  onChange={(e) =>
+                                    updateSection(sec.id, {
+                                      extra: {
+                                        ...(sec.extra ?? {}),
+                                        intervalSec: Math.min(15, Math.max(2, Math.round(Number(e.target.value) || 4))),
+                                      },
+                                    })
+                                  }
+                                  className="w-full rounded-xl border border-[#e3e6ee] bg-white px-3 py-2 outline-none focus:border-primary"
+                                />
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap gap-5 pt-1 font-bold text-navy">
+                              <label className="flex cursor-pointer items-center gap-1.5">
+                                <input
+                                  type="checkbox"
+                                  checked={sec.extra?.autoplay !== false}
+                                  onChange={(e) =>
+                                    updateSection(sec.id, {
+                                      extra: { ...(sec.extra ?? {}), autoplay: e.target.checked },
+                                    })
+                                  }
+                                  className="h-4 w-4 accent-[#eb662b]"
+                                />
+                                Autoplay
+                              </label>
+                              <label className="flex cursor-pointer items-center gap-1.5">
+                                <input
+                                  type="checkbox"
+                                  checked={sec.extra?.showArrows !== false}
+                                  onChange={(e) =>
+                                    updateSection(sec.id, {
+                                      extra: { ...(sec.extra ?? {}), showArrows: e.target.checked },
+                                    })
+                                  }
+                                  className="h-4 w-4 accent-[#eb662b]"
+                                />
+                                Show Arrows (← →)
+                              </label>
+                              <label className="flex cursor-pointer items-center gap-1.5">
+                                <input
+                                  type="checkbox"
+                                  checked={sec.extra?.showDots !== false}
+                                  onChange={(e) =>
+                                    updateSection(sec.id, {
+                                      extra: { ...(sec.extra ?? {}), showDots: e.target.checked },
+                                    })
+                                  }
+                                  className="h-4 w-4 accent-[#eb662b]"
+                                />
+                                Show Dots
+                              </label>
+                            </div>
+                          </div>
+                        )}
 
                         {sec.id === "featured-banner" && (
                           <div className="max-w-xs">

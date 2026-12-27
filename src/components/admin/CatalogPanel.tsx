@@ -20,6 +20,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { formatPrice, type CurrencyCode } from "@/lib/utils";
 import { ImageUploadField } from "./ImageUploadField";
+import { TravelLoader } from "@/components/TravelLoader";
 
 type CatalogKind = "hotel" | "activity" | "transfer";
 
@@ -555,7 +556,12 @@ export function CatalogPanel({ currency, showToast, onRequestDelete }: Props) {
 
       {/* Loading / Error / Empty / Grid */}
       {loading ? (
-        <div className="card-vt py-12 text-center text-xs text-muted">Loading planner catalog...</div>
+        <div className="card-vt">
+          <TravelLoader
+            label="Loading planner catalog..."
+            sublabel="Fetching hotels, activities & transfers"
+          />
+        </div>
       ) : error ? (
         <div className="card-vt flex flex-col items-center gap-3 py-10 text-center">
           <p className="text-xs font-semibold text-red-600">{error}</p>

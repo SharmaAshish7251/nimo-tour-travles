@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faClockRotateLeft, faRotate } from "@fortawesome/free-solid-svg-icons";
+import { TravelLoader } from "@/components/TravelLoader";
 
 export function AuditLogPanel() {
   const [logs, setLogs] = useState<any[]>([]);
@@ -42,7 +43,7 @@ export function AuditLogPanel() {
         </button>
       </div>
       {loading ? (
-        <p className="py-4 text-xs text-muted">Loading activity...</p>
+        <TravelLoader compact label="Loading activity..." />
       ) : logs.length === 0 ? (
         <p className="py-4 text-xs text-muted">No admin actions recorded yet. Actions like page saves, role changes, and review moderation appear here automatically.</p>
       ) : (

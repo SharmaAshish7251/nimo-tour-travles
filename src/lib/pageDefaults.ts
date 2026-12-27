@@ -63,8 +63,15 @@ export const DEFAULT_HOME_SECTIONS: PageSectionConfig[] = [
     subtitle: "Top hand-picked destinations travelers are loving right now",
     ctaText: "See all",
     ctaLink: "/packages",
-    limit: 6,
+    limit: 9,
     filterTag: "",
+    extra: {
+      autoplay: true,
+      intervalSec: 4,
+      showArrows: true,
+      showDots: true,
+      visibleDesktop: 6,
+    },
   },
   {
     id: "best-offers",

@@ -12,6 +12,7 @@ import {
   faQuoteLeft,
 } from "@fortawesome/free-solid-svg-icons";
 import { ImageUploadField } from "./ImageUploadField";
+import { TravelLoader } from "@/components/TravelLoader";
 
 interface Props {
   showToast: (msg: string, type?: "success" | "error") => void;
@@ -159,7 +160,7 @@ export function ReviewsPanel({ showToast, onRequestDelete }: Props) {
 
           <div className="card-vt divide-y divide-[#f0f2f7]">
             {loading ? (
-              <p className="py-10 text-center text-xs text-muted">Loading reviews...</p>
+              <TravelLoader compact label="Loading reviews..." />
             ) : filteredReviews.length === 0 ? (
               <p className="py-10 text-center text-xs text-muted">No package reviews match this filter.</p>
             ) : (

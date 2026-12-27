@@ -22,6 +22,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { useApp } from "@/components/AppProvider";
 import { Price } from "@/components/Price";
+import { TrendingCarousel } from "@/components/TrendingCarousel";
 import {
   DEFAULT_HOME_SECTIONS,
   type PageConfigDTO,
@@ -117,7 +118,6 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
         img: d?.thumbnail || d?.heroImage || "/images/figma/raw_20.png",
         slug: d?.slug || "dubai",
       }));
-    if (fromDb.length >= 4) return fromDb;
     const fallback = [
       { name: "Melbourne", tours: "100+ Tours", img: "/images/figma/raw_11.png", slug: "norway" },
       { name: "Paris", tours: "118+ Tours", img: "/images/figma/raw_2.jpeg", slug: "paris" },
@@ -125,8 +125,15 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
       { name: "London", tours: "96+ Tours", img: "/images/figma/raw_15.jpeg", slug: "london" },
       { name: "Dubai", tours: "142+ Tours", img: "/images/figma/raw_5.jpeg", slug: "dubai" },
       { name: "Singapore", tours: "109+ Tours", img: "/images/figma/raw_4.jpeg", slug: "singapore" },
+      { name: "Turkey", tours: "84+ Tours", img: "/images/figma/raw_10.png", slug: "turkey" },
+      { name: "Abu Dhabi", tours: "76+ Tours", img: "/images/figma/raw_16.jpeg", slug: "abu-dhabi" },
+      { name: "Norway", tours: "64+ Tours", img: "/images/figma/raw_8.png", slug: "norway" },
     ];
-    return [...fromDb, ...fallback.filter((f) => !fromDb.some((x) => x.name.toLowerCase() === f.name.toLowerCase()))].slice(0, 6);
+    if (fromDb.length >= 6) return fromDb;
+    return [
+      ...fromDb,
+      ...fallback.filter((f) => !fromDb.some((x) => x.name.toLowerCase() === f.name.toLowerCase())),
+    ];
   }, [safeDestinations]);
 
   const europeCircles = useMemo(() => {
@@ -268,36 +275,18 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
 
       case "trending":
         return (
-          <section key={sec.id} className="container-vt py-10">
-            <div className="mb-5 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-navy md:text-xl">
-                ↗ {sec.title || "Trending Destinations"}
-              </h2>
-              <Link href={sec.ctaLink || "/packages"} className="text-xs font-semibold text-primary hover:underline">
-                {sec.ctaText || "View All"} →
-              </Link>
-            </div>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-              {trendingCards.slice(0, limit).map((d) => (
-                <Link
-                  key={d.name}
-                  href={`/packages?destination=${d.slug}`}
-                  className="group relative h-[270px] overflow-hidden rounded-2xl shadow-card"
-                >
-                  <img
-                    src={d.img}
-                    alt={d.name}
-                    className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
-                  <div className="absolute inset-x-0 bottom-0 p-4 text-center text-white">
-                    <p className="text-lg font-bold tracking-wide">{d.name}</p>
-                    <p className="mt-0.5 text-[11px] text-white/80">{d.tours}</p>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </section>
+          <TrendingCarousel
+            key={sec.id}
+            title={sec.title || "Trending Destinations"}
+            ctaText={sec.ctaText || "See all"}
+            ctaLink={sec.ctaLink || "/packages"}
+            cards={trendingCards.slice(0, limit)}
+            autoplay={sec.extra?.autoplay !== false}
+            intervalSec={Math.round(Number(sec.extra?.intervalSec) || 4)}
+            showArrows={sec.extra?.showArrows !== false}
+            showDots={sec.extra?.showDots !== false}
+            visibleDesktop={Math.round(Number(sec.extra?.visibleDesktop) || 6)}
+          />
         );
 
       case "best-offers": {
