@@ -9,3 +9,4 @@ export { CustomTrip } from "./CustomTrip";
 export { Booking } from "./Booking";
 export { Enquiry } from "./Enquiry";
 export { Blog, Faq, Testimonial, Review, Setting } from "./Content";
+export { PageConfig } from "./PageConfig";

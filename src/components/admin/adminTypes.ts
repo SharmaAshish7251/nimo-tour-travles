@@ -5,7 +5,9 @@ export type AdminSection =
   | "packages"
   | "catalog"
   | "destinations"
+  | "pages"
   | "cms"
+  | "reviews"
   | "users"
   | "settings";
 

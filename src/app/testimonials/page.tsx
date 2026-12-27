@@ -1,9 +1,15 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faQuoteLeft } from "@fortawesome/free-solid-svg-icons";
-import { getTestimonials } from "@/lib/queries";
+import { getPageConfig, getTestimonials } from "@/lib/queries";
+import { buildPageMetadata } from "@/lib/seo";
 
 export const revalidate = 3600;
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPageMetadata("testimonials");
+}
 
 const EXTRA_QUOTES = [
   { authorName: "Ananya Mehta", authorRole: "Traveler", quote: "From planning to return, everything was seamless. The local guides were knowledgeable and the accommodations exceeded expectations!" },
@@ -15,7 +21,8 @@ const EXTRA_QUOTES = [
 ];
 
 export default async function TestimonialsPage() {
-  const dbItems = await getTestimonials();
+  const [dbItems, pageConfig] = await Promise.all([getTestimonials(), getPageConfig("testimonials")]);
+  const intro = pageConfig?.sections?.[0];
   const items = [...(Array.isArray(dbItems) ? dbItems : []), ...EXTRA_QUOTES];
 
   return (
@@ -28,15 +35,17 @@ export default async function TestimonialsPage() {
               <Link href="/" className="hover:text-primary">Home</Link> &gt;{" "}
               <strong className="text-navy">Testimonials</strong>
             </p>
-            <h1 className="mt-2 text-4xl font-extrabold text-navy sm:text-[44px]">Testimonials</h1>
+            <h1 className="mt-2 text-4xl font-extrabold text-navy sm:text-[44px]">
+              {intro?.title || "Testimonials"}
+            </h1>
             <p className="mt-3 text-sm font-bold text-navy">Hear It from the Happy Travelers</p>
             <p className="mt-1 text-sm text-gray-600">
-              Wondering what it&apos;s like to travel with us? Hear directly from the people who&apos;ve been there, done that, &amp; loved it!
+              {intro?.subtitle || "Wondering what it's like to travel with us? Hear directly from the people who've been there, done that, & loved it!"}
             </p>
           </div>
           <div className="md:col-span-5 md:flex md:justify-end">
             <img
-              src="/images/figma/raw_12.jpeg"
+              src={intro?.image || "/images/figma/raw_12.jpeg"}
               alt="Happy NIMO-Travels travelers"
               className="h-52 w-full max-w-sm rounded-3xl object-cover shadow-card"
             />

@@ -40,6 +40,7 @@ import {
   faLock,
   faHotel,
   faFire,
+  faLayerGroup,
 } from "@fortawesome/free-solid-svg-icons";
 import { useApp } from "@/components/AppProvider";
 import { formatPrice } from "@/lib/utils";
@@ -61,6 +62,9 @@ import {
 } from "@/components/admin/PackageEditorForm";
 import { BookingFulfillmentEditor } from "@/components/admin/BookingFulfillmentEditor";
 import { CatalogPanel } from "@/components/admin/CatalogPanel";
+import { PageBuilderPanel } from "@/components/admin/PageBuilderPanel";
+import { ReviewsPanel } from "@/components/admin/ReviewsPanel";
+import { AuditLogPanel } from "@/components/admin/AuditLogPanel";
 import { DashboardPanel } from "@/components/admin/DashboardPanel";
 import { EnquiriesPanel } from "@/components/admin/EnquiriesPanel";
 import { BookingsPanel } from "@/components/admin/BookingsPanel";
@@ -415,8 +419,10 @@ export default function AdminPage() {
       { id: "bookings", label: "Bookings & Ops", icon: faBriefcase, badge: Number(stats?.unpaidBookings) || 0 },
       { id: "packages", label: "Packages", icon: faBox },
       { id: "catalog", label: "Planner Catalog", icon: faHotel },
+      { id: "pages", label: "Pages & SEO", icon: faLayerGroup },
       { id: "destinations", label: "Destinations", icon: faGlobe },
       { id: "cms", label: "Blogs & FAQs", icon: faFileLines },
+      { id: "reviews", label: "Reviews & Stories", icon: faStar },
       { id: "users", label: "Users & Agents", icon: faUsers },
       { id: "settings", label: "Settings & Cache", icon: faGear },
     ],
@@ -974,6 +980,14 @@ export default function AdminPage() {
                 />
               )}
 
+              {/* ========== PAGES & SEO BUILDER ========== */}
+              {section === "pages" && (
+                <PageBuilderPanel
+                  showToast={showToast}
+                  onRequestConfirm={(label, onConfirm) => setConfirmDelete({ label, onConfirm })}
+                />
+              )}
+
               {/* ========== DESTINATIONS ========== */}
               {section === "destinations" && (
                 <DestinationsPanel
@@ -1010,6 +1024,14 @@ export default function AdminPage() {
                   faqs={faqs}
                   showToast={showToast}
                   onRefresh={loadAll}
+                  onRequestDelete={(label, onConfirm) => setConfirmDelete({ label, onConfirm })}
+                />
+              )}
+
+              {/* ========== REVIEWS & TESTIMONIALS ========== */}
+              {section === "reviews" && (
+                <ReviewsPanel
+                  showToast={showToast}
                   onRequestDelete={(label, onConfirm) => setConfirmDelete({ label, onConfirm })}
                 />
               )}
@@ -1195,6 +1217,8 @@ export default function AdminPage() {
                       Purge ISR &amp; Tag Cache
                     </button>
                   </div>
+
+                  <AuditLogPanel />
                 </form>
               )}
             </>

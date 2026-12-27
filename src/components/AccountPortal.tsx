@@ -16,10 +16,12 @@ import {
   faUsers,
   faCommentDots,
   faNoteSticky,
+  faFilePdf,
   faMap,
   faPaperPlane,
 } from "@fortawesome/free-solid-svg-icons";
 import { Price } from "@/components/Price";
+import { exportDetailPdf, formatMoneyForExport } from "@/lib/exportData";
 import { useApp } from "@/components/AppProvider";
 
 const DEMO_BOOKINGS = [
@@ -403,9 +405,49 @@ export function AccountPortal({
                 <h2 className="mt-1 text-xl font-extrabold text-navy">{selected.title}</h2>
                 <p className="text-xs text-muted">{selected.referenceCode} • {selected.routeSummary}</p>
               </div>
-              <span className="rounded-full bg-navy px-4 py-1.5 text-xs font-bold uppercase text-white">
-                {selected.status}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportDetailPdf({
+                      docTitle: mode === "bookings" ? "Trip Booking Voucher" : "Custom Trip Enquiry Summary",
+                      referenceCode: selected.referenceCode || "NIMO",
+                      statusLabel: String(selected.status || "confirmed"),
+                      fileName: `nimo-${selected.referenceCode || "voucher"}`,
+                      sections: [
+                        {
+                          heading: "Trip Summary",
+                          rows: [
+                            ["Title", selected.title || "Holiday Package"],
+                            ["Route", selected.routeSummary || selected.subtitle || "Custom Route"],
+                            ["Travel Dates", `${selected.startDate || "Flexible"} to ${selected.endDate || "Flexible"}`],
+                            ["Duration", `${selected.nights ?? 4} Nights / ${selected.days ?? 5} Days`],
+                            ["Travellers", `${selected.pax?.adults ?? 2} Adults, ${selected.pax?.children ?? 0} Children`],
+                          ],
+                        },
+                        {
+                          heading: "Pricing & Status",
+                          rows: [
+                            [
+                              mode === "bookings" ? "Total Amount" : "Estimated Quote",
+                              formatMoneyForExport(Number(selected.totalPriceBase || selected.quotedPriceBase) || 0, "INR"),
+                            ],
+                            ["Status", String(selected.status || "pending").toUpperCase()],
+                            ["Support", "info@nimotravels.com | +91 12345 78901"],
+                          ],
+                        },
+                      ],
+                    })
+                  }
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-red-200 bg-white px-3.5 py-1.5 text-xs font-bold text-red-700 transition hover:bg-red-600 hover:text-white"
+                >
+                  <FontAwesomeIcon icon={faFilePdf} className="h-3.5 w-3.5" aria-hidden="true" />
+                  Voucher PDF
+                </button>
+                <span className="rounded-full bg-navy px-4 py-1.5 text-xs font-bold uppercase text-white">
+                  {selected.status}
+                </span>
+              </div>
             </div>
 
             {/* 8 Sub-Tabs */}

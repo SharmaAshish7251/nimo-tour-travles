@@ -12,7 +12,14 @@ import {
   Activity,
   Transfer,
   Review,
+  PageConfig,
 } from "@/models";
+import {
+  DEFAULT_PAGES,
+  getDefaultPageConfig,
+  normalizePageConfig,
+  type PageConfigDTO,
+} from "@/lib/pageDefaults";
 import {
   SEED_DESTINATIONS,
   SEED_THEMES,
@@ -254,4 +261,40 @@ export const getTestimonials = unstable_cache(
   },
   ["testimonials-list"],
   { revalidate: CACHE_TTL.long, tags: [CACHE_TAGS.testimonials] }
+);
+
+export const getPageConfig = unstable_cache(
+  async (slug: string): Promise<PageConfigDTO> => {
+    const safeSlug = String(slug || "home").toLowerCase().trim();
+    try {
+      await connectDB();
+      const doc = await PageConfig.findOne({ slug: safeSlug }).lean();
+      if (doc) return serialize(normalizePageConfig(doc, safeSlug));
+    } catch {}
+    return serialize(getDefaultPageConfig(safeSlug));
+  },
+  ["page-config-by-slug"],
+  { revalidate: CACHE_TTL.short, tags: [CACHE_TAGS.pages] }
+);
+
+export const getAllPageConfigs = unstable_cache(
+  async (): Promise<PageConfigDTO[]> => {
+    try {
+      await connectDB();
+      const docs = await PageConfig.find().lean();
+      const bySlug = new Map<string, any>();
+      for (const d of docs as any[]) {
+        if (d?.slug) bySlug.set(String(d.slug), d);
+      }
+      return serialize(
+        DEFAULT_PAGES.map((def) => {
+          const saved = bySlug.get(def.slug);
+          return saved ? normalizePageConfig(saved, def.slug) : def;
+        })
+      );
+    } catch {}
+    return serialize(DEFAULT_PAGES);
+  },
+  ["all-page-configs"],
+  { revalidate: CACHE_TTL.short, tags: [CACHE_TAGS.pages] }
 );

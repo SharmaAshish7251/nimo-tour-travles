@@ -12,6 +12,9 @@
 .env.local
 .env.*.local
 
+# Local secrets / demo creds
+plans/credentials.txt
+
 # Debug / OS
 npm-debug.log*
 .DS_Store

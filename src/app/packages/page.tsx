@@ -1,7 +1,13 @@
+import type { Metadata } from "next";
 import { getPackagesList } from "@/lib/queries";
+import { buildPageMetadata } from "@/lib/seo";
 import { PackagesClient } from "@/components/PackagesClient";
 
 export const revalidate = 60;
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPageMetadata("packages");
+}
 
 export default async function PackagesPage({
   searchParams,

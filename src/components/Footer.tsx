@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faLocationDot, faPhone, faEnvelope, faStar } from "@fortawesome/free-solid-svg-icons";
@@ -13,6 +14,31 @@ const FOOTER_PHOTOS = [
 ];
 
 export function Footer() {
+  const [brand, setBrand] = useState({
+    brandName: "NIMO-Travels",
+    contactEmail: "info@nimotravels.com",
+    contactPhone: "+91 12345 78901",
+    address: "Connaught Place, New Delhi, India",
+  });
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/settings/pricing")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !d) return;
+        setBrand({
+          brandName: d.brandName || "NIMO-Travels",
+          contactEmail: d.contactEmail || "info@nimotravels.com",
+          contactPhone: d.contactPhone || "+91 12345 78901",
+          address: d.address || "Connaught Place, New Delhi, India",
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   return (
     <footer className="bg-navy text-white">
       {/* Our Customers Love strip (exact Figma Home-4 footer top) */}
@@ -119,15 +145,15 @@ export function Footer() {
             <ul className="space-y-3 text-sm text-white/65">
               <li className="flex items-start gap-2.5">
                 <FontAwesomeIcon icon={faLocationDot} className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                <span>Connaught Place, New Delhi, India</span>
+                <span>{brand.address}</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <FontAwesomeIcon icon={faPhone} className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                <span>+91 12345 78901</span>
+                <a href={`tel:${brand.contactPhone.replace(/\s+/g, "")}`} className="hover:text-primary">{brand.contactPhone}</a>
               </li>
               <li className="flex items-center gap-2.5">
                 <FontAwesomeIcon icon={faEnvelope} className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                <span>info@nimotravels.com</span>
+                <a href={`mailto:${brand.contactEmail}`} className="hover:text-primary">{brand.contactEmail}</a>
               </li>
             </ul>
           </div>

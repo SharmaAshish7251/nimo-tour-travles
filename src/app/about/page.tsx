@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { buildPageMetadata } from "@/lib/seo";
+
+export const revalidate = 300;
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPageMetadata("about");
+}
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faMapPin,

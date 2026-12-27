@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faCloudArrowUp, faSpinner, faXmark } from "@fortawesome/free-solid-svg-icons";
+import { faCloudArrowUp, faSpinner, faXmark, faImages } from "@fortawesome/free-solid-svg-icons";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED_MIME = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
@@ -96,6 +96,25 @@ export function ImageUploadField({
   const [autoFit, setAutoFit] = useState(true);
   const [err, setErr] = useState("");
   const [info, setInfo] = useState("");
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryLoading, setLibraryLoading] = useState(false);
+  const [libraryItems, setLibraryItems] = useState<{ url: string; name: string; folder: string }[]>([]);
+
+  const openMediaLibrary = async () => {
+    setLibraryOpen(true);
+    setLibraryLoading(true);
+    try {
+      const res = await fetch("/api/admin/media", { cache: "no-store" });
+      if (res.ok) {
+        const d = await res.json();
+        setLibraryItems(Array.isArray(d?.items) ? d.items : []);
+      }
+    } catch {
+      showToast?.("Could not load media library", "error");
+    } finally {
+      setLibraryLoading(false);
+    }
+  };
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
@@ -213,6 +232,16 @@ export function ImageUploadField({
           )}
         </div>
 
+        {/* Media Library Button */}
+        <button
+          type="button"
+          onClick={openMediaLibrary}
+          className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#e3e6ee] bg-white px-3.5 py-2 text-xs font-bold text-navy transition hover:bg-[#f3f5fa]"
+        >
+          <FontAwesomeIcon icon={faImages} className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+          Library
+        </button>
+
         {/* Upload Button */}
         <label
           htmlFor={`${inputId}-file`}
@@ -245,6 +274,67 @@ export function ImageUploadField({
       {!err && info && <p className="text-[11px] font-semibold text-green-700">{info}</p>}
       {!err && !info && (
         <p className="text-[10px] text-muted">JPG, PNG, or WebP • Max 5 MB</p>
+      )}
+
+      {/* Media Library Picker Modal */}
+      {libraryOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4"
+          onClick={() => setLibraryOpen(false)}
+        >
+          <div
+            className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b bg-navy px-5 py-4 text-white">
+              <div>
+                <h3 className="text-sm font-bold">Media Library</h3>
+                <p className="text-[11px] text-white/70">Pick any uploaded or built-in NIMO-Travels image</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLibraryOpen(false)}
+                aria-label="Close media library"
+                className="rounded-lg p-1 hover:bg-white/10"
+              >
+                <FontAwesomeIcon icon={faXmark} className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-5">
+              {libraryLoading ? (
+                <p className="py-10 text-center text-xs text-muted">Loading media files...</p>
+              ) : libraryItems.length === 0 ? (
+                <p className="py-10 text-center text-xs text-muted">No images found yet. Upload one first!</p>
+              ) : (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                  {libraryItems.map((item) => (
+                    <button
+                      key={item.url}
+                      type="button"
+                      onClick={() => {
+                        onChange(item.url);
+                        setInfo(`Selected from ${item.folder}`);
+                        setErr("");
+                        setLibraryOpen(false);
+                      }}
+                      className={`group overflow-hidden rounded-xl border text-left transition hover:border-primary hover:ring-2 hover:ring-primary/30 ${
+                        value === item.url ? "border-primary ring-2 ring-primary/30" : "border-[#e3e6ee]"
+                      }`}
+                    >
+                      <div className="h-24 bg-[#f3f5fa]">
+                        <img src={item.url} alt={item.name} className="h-full w-full object-cover transition group-hover:scale-105" />
+                      </div>
+                      <div className="p-2">
+                        <p className="truncate text-[10px] font-bold text-navy">{item.name}</p>
+                        <p className="text-[9px] uppercase text-muted">{item.folder}</p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

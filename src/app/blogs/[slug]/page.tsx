@@ -1,10 +1,34 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faStar, faShareNodes } from "@fortawesome/free-solid-svg-icons";
 import { getBlogs, getPackagesList } from "@/lib/queries";
+import { buildBlogJsonLd } from "@/lib/seo";
 import { Price } from "@/components/Price";
+import { JsonLd } from "@/components/JsonLd";
 
 export const revalidate = 3600;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const blogs = await getBlogs();
+  const safeBlogs = Array.isArray(blogs) ? blogs : [];
+  const blog: any = safeBlogs.find((b: any) => b.slug === slug) ?? safeBlogs[0];
+  if (!blog) return { title: "Travelog — NIMO-Travels" };
+  const title = `${blog.title} — NIMO-Travels Travelog`;
+  const description = blog.excerpt || blog.title;
+  const image = blog.coverImage || "/images/figma/raw_11.png";
+  return {
+    title,
+    description,
+    openGraph: { title, description, type: "article", images: [{ url: image }] },
+    twitter: { card: "summary_large_image", title, description, images: [image] },
+  };
+}
 
 export default async function BlogDetailPage({
   params,
@@ -28,6 +52,7 @@ export default async function BlogDetailPage({
 
   return (
     <div className="bg-white pb-16">
+      <JsonLd data={buildBlogJsonLd(blog)} />
       <section className="hero-wash border-b border-[#eceef4] py-10">
         <div className="container-vt">
           <p className="text-xs text-muted">
