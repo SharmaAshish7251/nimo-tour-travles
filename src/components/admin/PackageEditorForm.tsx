@@ -17,7 +17,11 @@ import {
   faCloudArrowUp,
   faCircleCheck,
   faSpinner,
+  faGripVertical,
+  faArrowUp,
+  faArrowDown,
 } from "@fortawesome/free-solid-svg-icons";
+import { ImageUploadField } from "./ImageUploadField";
 
 const TARGET_COVER_W = 1200;
 const TARGET_COVER_H = 798;
@@ -246,7 +250,19 @@ export function normalizePackageToDraft(pkg: any): FullPackageDraft {
           city: String(d?.city ?? pkg?.destinationName ?? ""),
           title: String(d?.title ?? `Day ${idx + 1}`),
           summary: String(d?.summary ?? ""),
-          items: Array.isArray(d?.items) ? d.items : [],
+          items: Array.isArray(d?.items)
+            ? d.items.map((it: any) => ({
+                type: (["hotel", "activity", "transfer", "meal", "note"].includes(it?.type)
+                  ? it.type
+                  : "activity") as ItineraryItem["type"],
+                title: String(it?.title ?? ""),
+                subtitle: String(it?.subtitle ?? ""),
+                duration: String(it?.duration ?? ""),
+                description: String(it?.description ?? ""),
+                image: String(it?.image ?? ""),
+                priceBase: Number(it?.priceBase) || 0,
+              }))
+            : [],
         }))
       : [],
     status: (["draft", "published", "archived"].includes(pkg?.status) ? pkg.status : "published") as FullPackageDraft["status"],
@@ -289,6 +305,8 @@ export function PackageEditorForm({
   const [uploadingGallery, setUploadingGallery] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [uploadInfo, setUploadInfo] = useState("");
+  const [dragDayIdx, setDragDayIdx] = useState<number | null>(null);
+  const [dragOverDayIdx, setDragOverDayIdx] = useState<number | null>(null);
 
   const uploadImageFile = async (file: File, target: "cover" | "gallery") => {
     setUploadError("");
@@ -388,6 +406,39 @@ export function PackageEditorForm({
           dayNumber: i + 1,
           dateLabel: `DAY ${String(i + 1).padStart(2, "0")}`,
         })),
+    }));
+  };
+
+  const moveDay = (fromIdx: number, toIdx: number) => {
+    if (toIdx < 0 || toIdx >= draft.itineraryDays.length || fromIdx === toIdx) return;
+    setDraft((d) => {
+      const next = [...d.itineraryDays];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return {
+        ...d,
+        itineraryDays: next.map((day, i) => ({
+          ...day,
+          dayNumber: i + 1,
+          dateLabel: `DAY ${String(i + 1).padStart(2, "0")}`,
+        })),
+      };
+    });
+    if (expandedDay === fromIdx) setExpandedDay(toIdx);
+    else if (expandedDay === toIdx) setExpandedDay(fromIdx);
+  };
+
+  const moveItem = (dayIdx: number, fromIdx: number, toIdx: number) => {
+    setDraft((d) => ({
+      ...d,
+      itineraryDays: d.itineraryDays.map((day, i) => {
+        if (i !== dayIdx) return day;
+        if (toIdx < 0 || toIdx >= day.items.length || fromIdx === toIdx) return day;
+        const nextItems = [...day.items];
+        const [moved] = nextItems.splice(fromIdx, 1);
+        nextItems.splice(toIdx, 0, moved);
+        return { ...day, items: nextItems };
+      }),
     }));
   };
 
@@ -736,6 +787,73 @@ export function PackageEditorForm({
                 </label>
               </div>
               <textarea id="ep-gallery" rows={5} value={galleryText} onChange={(e) => setGalleryText(e.target.value)} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2 font-mono text-xs" />
+
+              {/* Live Gallery Thumbnails Preview */}
+              {(() => {
+                const items = galleryText
+                  .split(/\r?\n/)
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+                if (items.length === 0) return null;
+                return (
+                  <div className="mt-3">
+                    <p className="mb-2 text-[11px] font-bold text-muted">
+                      Gallery Thumbnails ({items.length})
+                    </p>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                      {items.map((url, idx) => {
+                        const isCover = draft.coverImage === url;
+                        return (
+                          <div
+                            key={`${url}-${idx}`}
+                            className={`group relative overflow-hidden rounded-xl border bg-[#f8f9fc] ${
+                              isCover ? "border-primary ring-2 ring-primary/25" : "border-[#e3e6ee]"
+                            }`}
+                          >
+                            <div className="relative" style={{ aspectRatio: "1200 / 798" }}>
+                              <img
+                                src={url}
+                                alt={`Gallery image ${idx + 1}`}
+                                className="h-full w-full object-cover"
+                              />
+                              <span className="absolute left-1.5 top-1.5 rounded-md bg-navy/85 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                #{idx + 1}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={`Remove gallery image ${idx + 1}`}
+                                onClick={() => {
+                                  const next = items.filter((_, i) => i !== idx);
+                                  setGalleryText(next.join("\n"));
+                                }}
+                                className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-red-600/90 text-white opacity-90 shadow transition hover:bg-red-700 sm:opacity-0 sm:group-hover:opacity-100"
+                              >
+                                <FontAwesomeIcon icon={faTrash} className="h-2.5 w-2.5" aria-hidden="true" />
+                              </button>
+                            </div>
+                            <div className="flex items-center justify-between gap-1 px-2 py-1.5">
+                              <span className="truncate font-mono text-[9px] text-muted">
+                                {url.split("/").pop() || url}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setDraft({ ...draft, coverImage: url })}
+                                className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold transition ${
+                                  isCover
+                                    ? "bg-primary text-white"
+                                    : "bg-peach text-primary hover:bg-primary hover:text-white"
+                                }`}
+                              >
+                                {isCover ? "Cover" : "Set Cover"}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         )}
@@ -744,8 +862,16 @@ export function PackageEditorForm({
         {tab === "copy" && (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             <div>
-              <label htmlFor="ep-hl" className="mb-1 block text-xs font-bold text-navy">Highlights (one per line)</label>
+              <label htmlFor="ep-hl" className="mb-1 flex flex-wrap items-center gap-2 text-xs font-bold text-navy">
+                <span>Highlights (one per line)</span>
+                <span className="rounded-full bg-peach px-2 py-0.5 text-[10px] font-bold text-primary">
+                  Trip Overview
+                </span>
+              </label>
               <textarea id="ep-hl" rows={5} value={highlightsText} onChange={(e) => setHighlightsText(e.target.value)} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-xs" />
+              <p className="mt-1 text-[10px] text-muted">
+                Displayed in the <strong>Trip Overview</strong> tab and on package listing cards.
+              </p>
             </div>
             <div>
               <label htmlFor="ep-inc" className="mb-1 block text-xs font-bold text-navy">Includes (one per line)</label>
@@ -766,7 +892,9 @@ export function PackageEditorForm({
         {tab === "itinerary" && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-muted">Build each day&apos;s city, title, hotels, transfers, meals &amp; activities.</p>
+              <p className="text-xs text-muted">
+                Drag <FontAwesomeIcon icon={faGripVertical} className="mx-0.5 h-3 w-3" aria-hidden="true" /> or use ↑ ↓ arrows to rearrange days &amp; activities. Days auto-renumber.
+              </p>
               <button type="button" onClick={addDay} className="btn-primary px-4 py-1.5 text-xs">
                 <FontAwesomeIcon icon={faPlus} className="h-3 w-3" aria-hidden="true" /> Add Day
               </button>
@@ -774,18 +902,76 @@ export function PackageEditorForm({
 
             {draft.itineraryDays.map((day, dIdx) => {
               const isOpen = expandedDay === dIdx;
+              const isDropTarget = dragOverDayIdx === dIdx && dragDayIdx !== dIdx;
               return (
-                <div key={dIdx} className="overflow-hidden rounded-2xl border border-[#e3e6ee]">
-                  <div className="flex items-center justify-between bg-lavender/60 px-4 py-3">
-                    <button type="button" onClick={() => setExpandedDay(isOpen ? -1 : dIdx)} className="flex flex-1 items-center gap-2.5 text-left">
-                      <span className="rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-bold text-white">
+                <div
+                  key={dIdx}
+                  draggable
+                  onDragStart={(e) => {
+                    setDragDayIdx(dIdx);
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("text/plain", String(dIdx));
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    if (dragOverDayIdx !== dIdx) setDragOverDayIdx(dIdx);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverDayIdx === dIdx) setDragOverDayIdx(null);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const raw = e.dataTransfer.getData("text/plain");
+                    const from = dragDayIdx !== null ? dragDayIdx : Number(raw);
+                    if (Number.isFinite(from)) moveDay(from, dIdx);
+                    setDragDayIdx(null);
+                    setDragOverDayIdx(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragDayIdx(null);
+                    setDragOverDayIdx(null);
+                  }}
+                  className={`overflow-hidden rounded-2xl border transition ${
+                    isDropTarget ? "border-primary ring-2 ring-primary/30" : "border-[#e3e6ee]"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 bg-lavender/60 px-3.5 py-3">
+                    <span
+                      title="Drag to reorder day"
+                      className="cursor-grab text-muted hover:text-navy active:cursor-grabbing"
+                    >
+                      <FontAwesomeIcon icon={faGripVertical} className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <button type="button" onClick={() => setExpandedDay(isOpen ? -1 : dIdx)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+                      <span className="shrink-0 rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-bold text-white">
                         Day {day.dayNumber}
                       </span>
-                      <span className="text-xs font-bold text-navy">{day.title || "Untitled Day"}</span>
-                      <span className="text-[11px] text-muted">• {day.city}</span>
-                      <FontAwesomeIcon icon={isOpen ? faChevronUp : faChevronDown} className="ml-auto h-3.5 w-3.5 text-navy" aria-hidden="true" />
+                      <span className="truncate text-xs font-bold text-navy">{day.title || "Untitled Day"}</span>
+                      <span className="hidden truncate text-[11px] text-muted sm:inline">• {day.city}</span>
+                      <FontAwesomeIcon icon={isOpen ? faChevronUp : faChevronDown} className="ml-auto h-3.5 w-3.5 shrink-0 text-navy" aria-hidden="true" />
                     </button>
-                    <button type="button" onClick={() => removeDay(dIdx)} aria-label={`Remove day ${day.dayNumber}`} className="ml-3 text-red-500 hover:text-red-700">
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={dIdx === 0}
+                        onClick={() => moveDay(dIdx, dIdx - 1)}
+                        aria-label={`Move day ${day.dayNumber} up`}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#e3e6ee] bg-white text-navy hover:bg-peach disabled:opacity-30"
+                      >
+                        <FontAwesomeIcon icon={faArrowUp} className="h-2.5 w-2.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={dIdx === draft.itineraryDays.length - 1}
+                        onClick={() => moveDay(dIdx, dIdx + 1)}
+                        aria-label={`Move day ${day.dayNumber} down`}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#e3e6ee] bg-white text-navy hover:bg-peach disabled:opacity-30"
+                      >
+                        <FontAwesomeIcon icon={faArrowDown} className="h-2.5 w-2.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <button type="button" onClick={() => removeDay(dIdx)} aria-label={`Remove day ${day.dayNumber}`} className="ml-1 text-red-500 hover:text-red-700">
                       <FontAwesomeIcon icon={faTrash} className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
@@ -793,30 +979,97 @@ export function PackageEditorForm({
                   {isOpen && (
                     <div className="space-y-4 p-4">
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        <input value={day.city} onChange={(e) => updateDay(dIdx, { city: e.target.value })} placeholder="City" className="rounded-lg border px-3 py-1.5 text-xs" />
-                        <input value={day.title} onChange={(e) => updateDay(dIdx, { title: e.target.value })} placeholder="Day Title" className="rounded-lg border px-3 py-1.5 text-xs sm:col-span-2" />
-                        <input value={day.summary ?? ""} onChange={(e) => updateDay(dIdx, { summary: e.target.value })} placeholder="Day Summary" className="rounded-lg border px-3 py-1.5 text-xs sm:col-span-3" />
+                        <div>
+                          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-muted">City</label>
+                          <input value={day.city} onChange={(e) => updateDay(dIdx, { city: e.target.value })} placeholder="City" className="w-full rounded-lg border border-[#e3e6ee] px-3 py-1.5 text-xs outline-none focus:border-primary" />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-muted">Day Title</label>
+                          <input value={day.title} onChange={(e) => updateDay(dIdx, { title: e.target.value })} placeholder="Day Title" className="w-full rounded-lg border border-[#e3e6ee] px-3 py-1.5 text-xs outline-none focus:border-primary" />
+                        </div>
+                        <div className="sm:col-span-3">
+                          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-muted">Day Summary</label>
+                          <textarea rows={2} value={day.summary ?? ""} onChange={(e) => updateDay(dIdx, { summary: e.target.value })} placeholder="Brief overview for this day..." className="w-full rounded-lg border border-[#e3e6ee] px-3 py-1.5 text-xs outline-none focus:border-primary" />
+                        </div>
                       </div>
 
-                      <div className="space-y-2">
+                      <div className="space-y-3">
                         {day.items.map((item, iIdx) => (
-                          <div key={iIdx} className="grid grid-cols-1 gap-2 rounded-xl border border-[#eceef4] bg-[#f8f9fc] p-3 sm:grid-cols-12">
-                            <div className="flex items-center gap-1.5 sm:col-span-2">
-                              <FontAwesomeIcon icon={itemIcon(item.type)} className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                              <select value={item.type} onChange={(e) => updateItem(dIdx, iIdx, { type: e.target.value as ItineraryItem["type"] })} className="w-full rounded border bg-white px-2 py-1 text-[11px]">
-                                <option value="hotel">Hotel</option>
-                                <option value="transfer">Transfer</option>
-                                <option value="activity">Activity</option>
-                                <option value="meal">Meal</option>
-                                <option value="note">Note</option>
-                              </select>
+                          <div key={iIdx} className="space-y-3 rounded-xl border border-[#eceef4] bg-[#f8f9fc] p-3.5">
+                            <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-12">
+                              <div className="sm:col-span-2">
+                                <label className="mb-1 block text-[10px] font-bold uppercase text-muted">Type</label>
+                                <div className="flex items-center gap-1.5">
+                                  <FontAwesomeIcon icon={itemIcon(item.type)} className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                                  <select value={item.type} onChange={(e) => updateItem(dIdx, iIdx, { type: e.target.value as ItineraryItem["type"] })} className="w-full rounded-lg border border-[#e3e6ee] bg-white px-2 py-1.5 text-[11px]">
+                                    <option value="hotel">Hotel</option>
+                                    <option value="transfer">Transfer</option>
+                                    <option value="activity">Activity</option>
+                                    <option value="meal">Meal</option>
+                                    <option value="note">Note</option>
+                                  </select>
+                                </div>
+                              </div>
+                              <div className="sm:col-span-3">
+                                <label className="mb-1 block text-[10px] font-bold uppercase text-muted">Title</label>
+                                <input value={item.title} onChange={(e) => updateItem(dIdx, iIdx, { title: e.target.value })} placeholder="e.g. 4 Islands Sunset Tour" className="w-full rounded-lg border border-[#e3e6ee] bg-white px-2.5 py-1.5 text-xs outline-none focus:border-primary" />
+                              </div>
+                              <div className="sm:col-span-3">
+                                <label className="mb-1 block text-[10px] font-bold uppercase text-muted">Subtitle</label>
+                                <input value={item.subtitle ?? ""} onChange={(e) => updateItem(dIdx, iIdx, { subtitle: e.target.value })} placeholder="e.g. Snorkeling & Beach BBQ" className="w-full rounded-lg border border-[#e3e6ee] bg-white px-2.5 py-1.5 text-xs outline-none focus:border-primary" />
+                              </div>
+                              <div className="sm:col-span-2">
+                                <label className="mb-1 block text-[10px] font-bold uppercase text-muted">Duration</label>
+                                <input value={item.duration ?? ""} onChange={(e) => updateItem(dIdx, iIdx, { duration: e.target.value })} placeholder="e.g. 6 Hours" className="w-full rounded-lg border border-[#e3e6ee] bg-white px-2.5 py-1.5 text-xs outline-none focus:border-primary" />
+                              </div>
+                              <div className="flex items-center justify-end gap-1.5 pb-1 sm:col-span-2">
+                                <button
+                                  type="button"
+                                  disabled={iIdx === 0}
+                                  onClick={() => moveItem(dIdx, iIdx, iIdx - 1)}
+                                  aria-label={`Move item ${iIdx + 1} up`}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#e3e6ee] bg-white text-navy hover:bg-peach disabled:opacity-30"
+                                >
+                                  <FontAwesomeIcon icon={faArrowUp} className="h-2.5 w-2.5" aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={iIdx === day.items.length - 1}
+                                  onClick={() => moveItem(dIdx, iIdx, iIdx + 1)}
+                                  aria-label={`Move item ${iIdx + 1} down`}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#e3e6ee] bg-white text-navy hover:bg-peach disabled:opacity-30"
+                                >
+                                  <FontAwesomeIcon icon={faArrowDown} className="h-2.5 w-2.5" aria-hidden="true" />
+                                </button>
+                                <button type="button" onClick={() => removeItem(dIdx, iIdx)} aria-label="Remove item" className="ml-1 text-red-500 hover:text-red-700">
+                                  <FontAwesomeIcon icon={faTrash} className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                              </div>
                             </div>
-                            <input value={item.title} onChange={(e) => updateItem(dIdx, iIdx, { title: e.target.value })} placeholder="Title" className="rounded border bg-white px-2.5 py-1 text-xs sm:col-span-3" />
-                            <input value={item.subtitle ?? ""} onChange={(e) => updateItem(dIdx, iIdx, { subtitle: e.target.value })} placeholder="Subtitle" className="rounded border bg-white px-2.5 py-1 text-xs sm:col-span-3" />
-                            <input value={item.duration ?? ""} onChange={(e) => updateItem(dIdx, iIdx, { duration: e.target.value })} placeholder="Duration" className="rounded border bg-white px-2.5 py-1 text-xs sm:col-span-3" />
-                            <button type="button" onClick={() => removeItem(dIdx, iIdx)} aria-label="Remove item" className="text-red-500 hover:text-red-700 sm:col-span-1">
-                              <FontAwesomeIcon icon={faTrash} className="h-3.5 w-3.5" aria-hidden="true" />
-                            </button>
+
+                            {/* Description & Image (mirrors live Package Detail card) */}
+                            <div className="grid grid-cols-1 gap-3 border-t border-[#e8ebf2] pt-3 lg:grid-cols-12">
+                              <div className="lg:col-span-5">
+                                <label className="mb-1 block text-[10px] font-bold uppercase text-muted">Description</label>
+                                <textarea
+                                  rows={2}
+                                  value={item.description ?? ""}
+                                  onChange={(e) => updateItem(dIdx, iIdx, { description: e.target.value })}
+                                  placeholder="Explore crystal-clear waters and glowing golden-hour horizons."
+                                  className="w-full rounded-lg border border-[#e3e6ee] bg-white px-2.5 py-1.5 text-xs outline-none focus:border-primary"
+                                />
+                              </div>
+                              <div className="lg:col-span-7">
+                                <ImageUploadField
+                                  label="Activity / Item Photo"
+                                  value={item.image ?? ""}
+                                  onChange={(url) => updateItem(dIdx, iIdx, { image: url })}
+                                  folder="packages"
+                                  placeholder="/images/figma/raw_19.png"
+                                  fallbackSrc="/images/figma/raw_19.png"
+                                />
+                              </div>
+                            </div>
                           </div>
                         ))}
                       </div>

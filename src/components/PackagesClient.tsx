@@ -311,29 +311,34 @@ export function PackagesClient({
                 {paginated.map((pkg) => (
                   <div
                     key={pkg.slug}
-                    className="card-vt grid grid-cols-1 overflow-hidden transition hover:border-primary/40 md:grid-cols-12"
+                    className="card-vt grid grid-cols-1 overflow-hidden transition hover:border-primary/40 md:h-[252px] md:grid-cols-12"
                   >
-                    <div className="relative h-56 md:col-span-4 md:h-auto">
-                      <img src={pkg.coverImage} alt={pkg.title} className="h-full w-full object-cover" />
+                    <div className="relative h-56 overflow-hidden md:col-span-4 md:h-full">
+                      <img
+                        src={pkg.coverImage || "/images/figma/raw_20.png"}
+                        alt={pkg.title || "Holiday package"}
+                        className="absolute inset-0 h-full w-full object-cover"
+                      />
                       <span className="absolute right-3 top-3 rounded-md bg-black/55 px-2.5 py-1 text-[10px] font-semibold text-white">
                         {pkg.gallery?.length || 4} images
                       </span>
                     </div>
-                    <div className="flex flex-col justify-between p-5 md:col-span-8">
+                    <div className="flex min-w-0 flex-col justify-between p-5 md:col-span-8 md:h-full">
                       <div>
                         <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <h2 className="text-lg font-bold text-navy">{pkg.title}</h2>
-                            <p className="mt-0.5 text-xs text-muted">{pkg.routeSummary}</p>
+                          <div className="min-w-0">
+                            <h2 className="line-clamp-1 text-lg font-bold text-navy">{pkg.title}</h2>
+                            <p className="mt-0.5 truncate text-xs text-muted">{pkg.routeSummary}</p>
                           </div>
                           <span className="shrink-0 rounded-full bg-peach px-3 py-1 text-xs font-bold text-primary">
                             {pkg.nights}N/{pkg.days}D
                           </span>
                         </div>
-                        <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-gray-600">
+                        <div className="mt-3 grid grid-cols-1 gap-1.5 text-xs text-gray-600 sm:grid-cols-2">
                           {(pkg.highlights || []).slice(0, 4).map((h: string) => (
-                            <span key={h} className="inline-flex items-center gap-1.5">
-                              <FontAwesomeIcon icon={faCheck} className="h-3.5 w-3.5 text-primary" aria-hidden="true" /> {h}
+                            <span key={h} className="inline-flex min-w-0 items-center gap-1.5">
+                              <FontAwesomeIcon icon={faCheck} className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                              <span className="truncate">{h}</span>
                             </span>
                           ))}
                         </div>
@@ -346,7 +351,7 @@ export function PackagesClient({
                         </div>
                       </div>
 
-                      <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-[#f0f2f7] pt-3">
+                      <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-[#f0f2f7] pt-3 md:mt-0">
                         <div>
                           <p className="text-[11px] text-muted">
                             From <span className="line-through"><Price amount={pkg.originalPricePerPerson} /></span>

@@ -981,7 +981,7 @@ export function PageBuilderPanel({ showToast }: Props) {
                                     />
                                   </div>
                                   <ImageUploadField
-                                    label="Photo"
+                                    label="Photo (400×400)"
                                     value={ld?.img ?? ""}
                                     onChange={(url) => {
                                       const list = [...(Array.isArray(sec.extra?.leaders) ? sec.extra.leaders : [])];
@@ -991,6 +991,9 @@ export function PageBuilderPanel({ showToast }: Props) {
                                     folder="destinations"
                                     placeholder="/images/figma/raw_13.jpeg"
                                     fallbackSrc="/images/figma/raw_13.jpeg"
+                                    targetWidth={400}
+                                    targetHeight={400}
+                                    fitMode="cover"
                                     showToast={showToast}
                                   />
                                 </div>

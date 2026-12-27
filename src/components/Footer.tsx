@@ -2,169 +2,197 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faLocationDot, faPhone, faEnvelope, faStar } from "@fortawesome/free-solid-svg-icons";
-
-const FOOTER_PHOTOS = [
-  "/images/figma/raw_12.jpeg",
-  "/images/figma/raw_1.jpeg",
-  "/images/figma/raw_13.jpeg",
-  "/images/figma/raw_19.png",
-  "/images/figma/raw_20.png",
-];
+import {
+  faLocationDot,
+  faMobileScreenButton,
+  faEnvelope,
+  faStar,
+} from "@fortawesome/free-solid-svg-icons";
+import {
+  faLinkedinIn,
+  faFacebookF,
+  faInstagram,
+  faXTwitter,
+  faYoutube,
+} from "@fortawesome/free-brands-svg-icons";
+import {
+  DEFAULT_FOOTER_CONFIG,
+  normalizeSiteLayout,
+  type FooterConfig,
+} from "@/lib/siteLayoutDefaults";
 
 export function Footer() {
-  const [brand, setBrand] = useState({
-    brandName: "NIMO-Travels",
-    contactEmail: "info@nimotravels.com",
-    contactPhone: "+91 12345 78901",
-    address: "Connaught Place, New Delhi, India",
-  });
+  const pathname = usePathname();
+  const isHome = pathname === "/";
+  const [cfg, setCfg] = useState<FooterConfig>(DEFAULT_FOOTER_CONFIG);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/settings/pricing")
+    fetch("/api/site-layout")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (!active || !d) return;
-        setBrand({
-          brandName: d.brandName || "NIMO-Travels",
-          contactEmail: d.contactEmail || "info@nimotravels.com",
-          contactPhone: d.contactPhone || "+91 12345 78901",
-          address: d.address || "Connaught Place, New Delhi, India",
-        });
+        if (!active || !d?.footer) return;
+        setCfg(normalizeSiteLayout(d.header, d.footer).footer);
       })
       .catch(() => {});
+
+    const onMsg = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin) return;
+      if (e.data?.type === "NIMO_LAYOUT_DRAFT" && e.data?.layout?.footer) {
+        setCfg(normalizeSiteLayout(e.data.layout.header, e.data.layout.footer).footer);
+      }
+    };
+    window.addEventListener("message", onMsg);
     return () => {
       active = false;
+      window.removeEventListener("message", onMsg);
     };
   }, []);
-  return (
-    <footer className="bg-navy text-white">
-      {/* Our Customers Love strip (exact Figma Home-4 footer top) */}
-      <div className="border-b border-navy-border pt-14">
-        <div className="container-vt text-center">
-          <h3 className="text-xl font-bold">Our Customers Love</h3>
-          <p className="mt-1 text-sm text-white/60">
-            Loved by travelers &amp; industry partners across the world
-          </p>
-          <div className="mt-5 inline-flex flex-wrap items-center justify-center gap-4 rounded-2xl bg-white/5 px-6 py-3">
-            <span className="text-lg font-extrabold tracking-tight">
-              <span className="text-[#4285F4]">G</span>
-              <span className="text-[#EA4335]">o</span>
-              <span className="text-[#FBBC05]">o</span>
-              <span className="text-[#4285F4]">g</span>
-              <span className="text-[#34A853]">l</span>
-              <span className="text-[#EA4335]">e</span>
-            </span>
-            <div className="flex items-center gap-1.5">
-              <span className="text-lg font-bold">4.7/5.0</span>
-              <div className="flex text-[#f5b400]">
-                {[1, 2, 3, 4, 5].map((s) => (
-                  <FontAwesomeIcon key={s} icon={faStar} className="h-4 w-4" aria-hidden="true" />
-                ))}
-              </div>
-            </div>
-            <span className="text-sm text-white/70">2300+ Reviews</span>
-          </div>
 
-          {/* Traveler Photo Strip */}
-          <div className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5">
-            {FOOTER_PHOTOS.map((src, i) => (
-              <div key={i} className="overflow-hidden rounded-t-2xl">
-                <img
-                  src={src}
-                  alt={`Happy NIMO-Travels traveler ${i + 1}`}
-                  className="h-44 w-full object-cover transition duration-300 hover:scale-105"
-                />
+  const socials = [
+    { key: "linkedin", href: cfg.socialLinks?.linkedin, icon: faLinkedinIn, label: "LinkedIn" },
+    { key: "facebook", href: cfg.socialLinks?.facebook, icon: faFacebookF, label: "Facebook" },
+    { key: "instagram", href: cfg.socialLinks?.instagram, icon: faInstagram, label: "Instagram" },
+    { key: "twitter", href: cfg.socialLinks?.twitter, icon: faXTwitter, label: "X / Twitter" },
+    { key: "youtube", href: cfg.socialLinks?.youtube, icon: faYoutube, label: "YouTube" },
+  ].filter((s) => Boolean(String(s.href ?? "").trim()));
+
+  return (
+    <footer className="bg-[#060922] text-white">
+      {/* "Our Customers Love" Photo Strip — shown on Home (/) matching Figma Home-4 */}
+      {isHome && cfg.showReviewStripOnHome && (
+        <div className="border-b border-white/10 pt-14">
+          <div className="container-vt text-center">
+            <h3 className="text-xl font-bold">{cfg.reviewTitle}</h3>
+            <p className="mt-1 text-sm text-white/60">{cfg.reviewSubtitle}</p>
+            <div className="mt-5 inline-flex flex-wrap items-center justify-center gap-4 rounded-2xl bg-white/5 px-6 py-3">
+              <span className="text-lg font-extrabold tracking-tight">
+                <span className="text-[#4285F4]">G</span>
+                <span className="text-[#EA4335]">o</span>
+                <span className="text-[#FBBC05]">o</span>
+                <span className="text-[#4285F4]">g</span>
+                <span className="text-[#34A853]">l</span>
+                <span className="text-[#EA4335]">e</span>
+              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-lg font-bold">{cfg.googleRating}</span>
+                <div className="flex text-[#f5b400]">
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <FontAwesomeIcon key={s} icon={faStar} className="h-4 w-4" aria-hidden="true" />
+                  ))}
+                </div>
               </div>
-            ))}
+              <span className="text-sm text-white/70">{cfg.googleReviewsCount}</span>
+            </div>
+
+            <div className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5">
+              {(cfg.reviewPhotos ?? []).slice(0, 5).map((src, i) => (
+                <div key={`${src}-${i}`} className="overflow-hidden rounded-t-2xl">
+                  <img
+                    src={src || "/images/figma/raw_20.png"}
+                    alt={`Happy traveler ${i + 1}`}
+                    className="h-44 w-full object-cover transition duration-300 hover:scale-105"
+                  />
+                </div>
+              ))}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Main Footer Columns */}
+      {/* Main Footer Content */}
       <div className="container-vt py-14">
         <Link href="/" className="inline-flex items-center gap-2.5">
-          <img src="/svg/figma/logo_mark.svg" alt="NIMO-Travels" className="h-7 w-auto" />
-          <span className="text-2xl font-extrabold">
-            NIMO-<span className="text-primary">Travels</span>
+          <img src={cfg.logoUrl || "/svg/figma/logo_mark.svg"} alt={cfg.brandName} className="h-7 w-auto" />
+          <span className="text-[22px] font-extrabold tracking-tight text-white">
+            {cfg.brandName}
           </span>
         </Link>
-        <p className="mt-4 max-w-4xl text-sm leading-relaxed text-white/65">
-          NIMO-Travels is India&apos;s leading online travel company that delivers tailor-made
-          international holidays. Our intelligent trip planner and curated package engine let
-          travelers build itineraries completely suited to their vibe and budget—saving time with
-          instant clarity, 24×7 concierge support, and trusted global partners.
-        </p>
+        <p className="mt-4 max-w-5xl text-[12px] leading-[1.8] text-white/65">{cfg.bio}</p>
 
-        <div className="mt-12 grid grid-cols-2 gap-8 border-t border-navy-border pt-10 md:grid-cols-4">
-          <div>
-            <h4 className="mb-4 text-sm font-bold text-white">NIMO-Travels</h4>
-            <ul className="space-y-2.5 text-sm text-white/65">
-              <li><Link href="/about" className="hover:text-primary">About Us</Link></li>
-              <li><Link href="/blogs" className="hover:text-primary">Travelogs</Link></li>
-              <li><Link href="/faqs" className="hover:text-primary">FAQ&apos;s</Link></li>
-              <li><Link href="/testimonials" className="hover:text-primary">Testimonials</Link></li>
-              <li><Link href="/admin" className="hover:text-primary">Admin Console</Link></li>
+        {/* 4-Column Footer Grid */}
+        <div className="mt-10 grid grid-cols-1 gap-10 border-t border-white/10 pt-10 sm:grid-cols-2 lg:grid-cols-12">
+          <div className="lg:col-span-4">
+            <h4 className="mb-4 text-sm font-bold text-white">{cfg.col1Title}</h4>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-2.5 text-[12px] text-white/70">
+              {(cfg.col1Links ?? []).map((lk, i) => (
+                <Link key={`c1-${i}`} href={lk.href || "#"} className="transition hover:text-primary">
+                  {lk.label}
+                </Link>
+              ))}
+            </div>
+          </div>
+
+          <div className="lg:col-span-2">
+            <h4 className="mb-4 text-sm font-bold text-white">{cfg.col2Title}</h4>
+            <ul className="space-y-2.5 text-[12px] text-white/70">
+              {(cfg.col2Links ?? []).map((lk, i) => (
+                <li key={`c2-${i}`}>
+                  <Link href={lk.href || "#"} className="transition hover:text-primary">
+                    {lk.label}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
 
-          <div>
-            <h4 className="mb-4 text-sm font-bold text-white">Support</h4>
-            <ul className="space-y-2.5 text-sm text-white/65">
-              <li><Link href="/contact" className="hover:text-primary">Contact Us</Link></li>
-              <li><Link href="/plan-trip" className="hover:text-primary">Plan Your Trip</Link></li>
-              <li><Link href="/account/bookings" className="hover:text-primary">My Bookings</Link></li>
-              <li><Link href="/account/enquiries" className="hover:text-primary">My Enquiries</Link></li>
-            </ul>
-          </div>
-
-          <div>
-            <h4 className="mb-4 text-sm font-bold text-white">Connect With Us</h4>
-            <div className="flex items-center gap-3">
-              {[
-                { src: "/svg/figma/in.svg", label: "LinkedIn" },
-                { src: "/svg/figma/fb.svg", label: "Facebook" },
-                { src: "/svg/figma/ig.svg", label: "Instagram" },
-              ].map((s) => (
+          <div className="lg:col-span-3">
+            <h4 className="mb-4 text-sm font-bold text-white">{cfg.socialTitle}</h4>
+            <div className="flex flex-wrap items-center gap-5 text-white">
+              {socials.map((s) => (
                 <a
-                  key={s.label}
-                  href="#"
+                  key={s.key}
+                  href={s.href}
+                  target={s.href && s.href !== "#" ? "_blank" : undefined}
+                  rel={s.href && s.href !== "#" ? "noopener noreferrer" : undefined}
                   aria-label={s.label}
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 transition hover:bg-primary"
+                  className="transition hover:text-primary"
                 >
-                  <img src={s.src} alt={s.label} className="h-4 w-4 brightness-0 invert" />
+                  <FontAwesomeIcon icon={s.icon} className="h-4 w-4" aria-hidden="true" />
                 </a>
               ))}
             </div>
           </div>
 
-          <div>
-            <h4 className="mb-4 text-sm font-bold text-white">Contact</h4>
-            <ul className="space-y-3 text-sm text-white/65">
-              <li className="flex items-start gap-2.5">
-                <FontAwesomeIcon icon={faLocationDot} className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                <span>{brand.address}</span>
+          <div className="lg:col-span-3">
+            <h4 className="mb-4 text-sm font-bold text-white">{cfg.contactTitle}</h4>
+            <ul className="space-y-3.5 text-[12px] text-white/70">
+              <li className="flex items-start gap-3">
+                <FontAwesomeIcon icon={faLocationDot} className="mt-0.5 h-4 w-4 shrink-0 text-white" aria-hidden="true" />
+                <span className="leading-relaxed">{cfg.address}</span>
               </li>
-              <li className="flex items-center gap-2.5">
-                <FontAwesomeIcon icon={faPhone} className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                <a href={`tel:${brand.contactPhone.replace(/\s+/g, "")}`} className="hover:text-primary">{brand.contactPhone}</a>
+              <li className="flex items-center gap-3">
+                <FontAwesomeIcon icon={faMobileScreenButton} className="h-4 w-4 shrink-0 text-white" aria-hidden="true" />
+                <a href={`tel:${String(cfg.phone || "").replace(/\s+/g, "")}`} className="transition hover:text-primary">
+                  {cfg.phone}
+                </a>
               </li>
-              <li className="flex items-center gap-2.5">
-                <FontAwesomeIcon icon={faEnvelope} className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                <a href={`mailto:${brand.contactEmail}`} className="hover:text-primary">{brand.contactEmail}</a>
+              <li className="flex items-center gap-3">
+                <FontAwesomeIcon icon={faEnvelope} className="h-4 w-4 shrink-0 text-white" aria-hidden="true" />
+                <a href={`mailto:${cfg.email || ""}`} className="transition hover:text-primary">
+                  {cfg.email}
+                </a>
               </li>
             </ul>
           </div>
         </div>
+      </div>
 
-        <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-navy-border pt-6 text-xs text-white/50 sm:flex-row">
-          <p>© Copyright NIMO-Travels 2025, All Rights Reserved.</p>
-          <div className="flex gap-4">
-            <Link href="/faqs" className="hover:text-white">Terms Of Use</Link>
-            <span>|</span>
-            <Link href="/faqs" className="hover:text-white">Privacy Policy</Link>
+      {/* Bottom Legal Bar */}
+      <div className="border-t border-white/10">
+        <div className="container-vt flex flex-col items-center justify-between gap-3 py-5 text-[11px] text-white/55 sm:flex-row">
+          <p>{cfg.copyrightText}</p>
+          <div className="flex flex-wrap items-center gap-4">
+            {(cfg.legalLinks ?? []).map((lk, i) => (
+              <span key={`lg-${i}`} className="inline-flex items-center gap-4">
+                {i > 0 && <span className="text-white/25">|</span>}
+                <Link href={lk.href || "#"} className="hover:text-white">
+                  {lk.label}
+                </Link>
+              </span>
+            ))}
           </div>
         </div>
       </div>

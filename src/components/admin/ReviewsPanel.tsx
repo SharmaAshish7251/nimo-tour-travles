@@ -260,12 +260,15 @@ export function ReviewsPanel({ showToast, onRequestDelete }: Props) {
             </select>
             <div className="sm:col-span-3">
               <ImageUploadField
-                label="Author Avatar"
+                label="Author Avatar (400×400)"
                 value={form.avatar}
                 onChange={(url) => setForm({ ...form, avatar: url })}
                 folder="destinations"
                 placeholder="/images/figma/raw_1.jpeg"
                 fallbackSrc="/images/figma/raw_1.jpeg"
+                targetWidth={400}
+                targetHeight={400}
+                fitMode="cover"
                 showToast={showToast}
               />
             </div>

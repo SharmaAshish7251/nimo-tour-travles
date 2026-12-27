@@ -41,6 +41,7 @@ import {
   faHotel,
   faFire,
   faLayerGroup,
+  faWindowMaximize,
 } from "@fortawesome/free-solid-svg-icons";
 import { useApp } from "@/components/AppProvider";
 import { formatPrice } from "@/lib/utils";
@@ -63,6 +64,7 @@ import {
 import { BookingFulfillmentEditor } from "@/components/admin/BookingFulfillmentEditor";
 import { CatalogPanel } from "@/components/admin/CatalogPanel";
 import { PageBuilderPanel } from "@/components/admin/PageBuilderPanel";
+import { HeaderFooterPanel } from "@/components/admin/HeaderFooterPanel";
 import { ReviewsPanel } from "@/components/admin/ReviewsPanel";
 import { AuditLogPanel } from "@/components/admin/AuditLogPanel";
 import { TravelLoader } from "@/components/TravelLoader";
@@ -114,6 +116,7 @@ export default function AdminPage() {
   const [newPkgOpen, setNewPkgOpen] = useState(false);
   const [editingPkgMode, setEditingPkgMode] = useState<"create" | "edit">("create");
   const [editingPkgDraft, setEditingPkgDraft] = useState<FullPackageDraft>(() => createEmptyPackageDraft());
+  const [pkgEditorKey, setPkgEditorKey] = useState(0);
   const [savingPkg, setSavingPkg] = useState(false);
 
   // P0 Safety: Delete confirmation modal
@@ -126,8 +129,8 @@ export default function AdminPage() {
 
   const isAuthorizedAdmin = Boolean(user && (user.role === "admin" || user.role === "agent"));
 
-  const loadAll = async () => {
-    setLoading(true);
+  const loadAll = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [res, sRes] = await Promise.all([
         fetch("/api/admin/overview", { cache: "no-store" }),
@@ -230,12 +233,14 @@ export default function AdminPage() {
   const openCreatePackage = () => {
     setEditingPkgMode("create");
     setEditingPkgDraft(createEmptyPackageDraft());
+    setPkgEditorKey((k) => k + 1);
     setNewPkgOpen(true);
   };
 
   const openEditPackage = (pkg: any) => {
     setEditingPkgMode("edit");
     setEditingPkgDraft(normalizePackageToDraft(pkg));
+    setPkgEditorKey((k) => k + 1);
     setNewPkgOpen(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -252,9 +257,17 @@ export default function AdminPage() {
         body: JSON.stringify(draft),
       });
       if (res.ok) {
+        const savedData = await res.json().catch(() => ({}));
+        const savedPkg = savedData?.package;
+        if (savedPkg) {
+          setEditingPkgMode("edit");
+          setEditingPkgDraft(normalizePackageToDraft(savedPkg));
+        } else {
+          setEditingPkgDraft(draft);
+          if (!isEdit) setEditingPkgMode("edit");
+        }
         showToast(isEdit ? "Package updated & cache refreshed!" : "Package created & cache refreshed!");
-        setNewPkgOpen(false);
-        loadAll();
+        loadAll(true);
       } else {
         const data = await res.json().catch(() => ({}));
         showToast(data?.error || "Sign in as Admin to save packages", "error");
@@ -421,6 +434,7 @@ export default function AdminPage() {
       { id: "packages", label: "Packages", icon: faBox },
       { id: "catalog", label: "Planner Catalog", icon: faHotel },
       { id: "pages", label: "Pages & SEO", icon: faLayerGroup },
+      { id: "layout", label: "Header & Footer", icon: faWindowMaximize },
       { id: "destinations", label: "Destinations", icon: faGlobe },
       { id: "cms", label: "Blogs & FAQs", icon: faFileLines },
       { id: "reviews", label: "Reviews & Stories", icon: faStar },
@@ -890,7 +904,7 @@ export default function AdminPage() {
 
                   {newPkgOpen && (
                     <PackageEditorForm
-                      key={editingPkgMode === "edit" ? editingPkgDraft.slug || "edit" : "create"}
+                      key={pkgEditorKey}
                       initialDraft={editingPkgDraft}
                       mode={editingPkgMode}
                       saving={savingPkg}
@@ -988,6 +1002,11 @@ export default function AdminPage() {
                   showToast={showToast}
                   onRequestConfirm={(label, onConfirm) => setConfirmDelete({ label, onConfirm })}
                 />
+              )}
+
+              {/* ========== HEADER & FOOTER BUILDER ========== */}
+              {section === "layout" && (
+                <HeaderFooterPanel showToast={showToast} />
               )}
 
               {/* ========== DESTINATIONS ========== */}

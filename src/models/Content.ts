@@ -128,6 +128,8 @@ export interface ISetting extends Document {
   featuredBannerPrice: number;
   soloTitle: string;
   soloSubtitle: string;
+  headerConfig?: Record<string, any>;
+  footerConfig?: Record<string, any>;
   pricingConfig?: {
     defaultBasePerNight: number;
     adultMultiplier: number;
@@ -163,6 +165,8 @@ const SettingSchema = new Schema<ISetting>(
     featuredBannerPrice: { type: Number, default: 62983 },
     soloTitle: { type: String, default: "Discover the World, specially curated for you!" },
     soloSubtitle: { type: String, default: "Make the best of your solo journey with NIMO-Travels curated packages." },
+    headerConfig: { type: Schema.Types.Mixed, default: {} },
+    footerConfig: { type: Schema.Types.Mixed, default: {} },
     pricingConfig: {
       defaultBasePerNight: { type: Number, default: 0 },
       adultMultiplier: { type: Number, default: 1 },
