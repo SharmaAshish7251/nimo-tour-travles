@@ -25,23 +25,48 @@ function loadImage(file: File): Promise<HTMLImageElement> {
   });
 }
 
-async function fitTo1200x798(file: File): Promise<{ file: File; original: string }> {
+async function fitImage(
+  file: File,
+  targetW: number,
+  targetH: number,
+  fitMode: "cover" | "contain"
+): Promise<{ file: File; original: string }> {
   const img = await loadImage(file);
   const w = img.naturalWidth || img.width;
   const h = img.naturalHeight || img.height;
   const original = `${w}×${h}`;
 
-  if (w === TARGET_W && h === TARGET_H) {
+  if (w === targetW && h === targetH) {
     return { file, original };
   }
 
   const canvas = document.createElement("canvas");
-  canvas.width = TARGET_W;
-  canvas.height = TARGET_H;
+  canvas.width = targetW;
+  canvas.height = targetH;
   const ctx = canvas.getContext("2d");
   if (!ctx) return { file, original };
 
-  const targetRatio = TARGET_W / TARGET_H;
+  if (fitMode === "contain") {
+    // Preserve full logo & transparency without cropping edges
+    ctx.clearRect(0, 0, targetW, targetH);
+    const scale = Math.min(targetW / Math.max(1, w), targetH / Math.max(1, h));
+    const dw = Math.round(w * scale);
+    const dh = Math.round(h * scale);
+    const dx = Math.round((targetW - dw) / 2);
+    const dy = Math.round((targetH - dh) / 2);
+    ctx.drawImage(img, 0, 0, w, h, dx, dy, dw, dh);
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), "image/png")
+    );
+    if (!blob) return { file, original };
+    const base = (file.name || "logo").replace(/\.[^/.]+$/, "");
+    return {
+      file: new File([blob], `${base}-${targetW}x${targetH}.png`, { type: "image/png" }),
+      original,
+    };
+  }
+
+  const targetRatio = targetW / targetH;
   const srcRatio = w / Math.max(1, h);
   let sx = 0;
   let sy = 0;
@@ -56,7 +81,7 @@ async function fitTo1200x798(file: File): Promise<{ file: File; original: string
     sy = Math.round((h - sh) / 2);
   }
 
-  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, TARGET_W, TARGET_H);
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
 
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob((b) => resolve(b), "image/jpeg", 0.88)
@@ -65,7 +90,7 @@ async function fitTo1200x798(file: File): Promise<{ file: File; original: string
 
   const base = (file.name || "image").replace(/\.[^/.]+$/, "");
   return {
-    file: new File([blob], `${base}-1200x798.jpg`, { type: "image/jpeg" }),
+    file: new File([blob], `${base}-${targetW}x${targetH}.jpg`, { type: "image/jpeg" }),
     original,
   };
 }
@@ -77,6 +102,10 @@ interface Props {
   folder?: "packages" | "catalog" | "destinations" | "blogs";
   placeholder?: string;
   fallbackSrc?: string;
+  targetWidth?: number;
+  targetHeight?: number;
+  fitMode?: "cover" | "contain";
+  defaultAutoFit?: boolean;
   className?: string;
   showToast?: (msg: string, type?: "success" | "error") => void;
 }
@@ -88,12 +117,16 @@ export function ImageUploadField({
   folder = "catalog",
   placeholder = "/images/figma/raw_15.png",
   fallbackSrc = "/images/figma/raw_15.png",
+  targetWidth = 1200,
+  targetHeight = 798,
+  fitMode = "cover",
+  defaultAutoFit = true,
   className = "",
   showToast,
 }: Props) {
   const inputId = useId();
   const [uploading, setUploading] = useState(false);
-  const [autoFit, setAutoFit] = useState(true);
+  const [autoFit, setAutoFit] = useState(defaultAutoFit);
   const [err, setErr] = useState("");
   const [info, setInfo] = useState("");
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -139,12 +172,12 @@ export function ImageUploadField({
       let fileToSend = file;
       let note = "Image uploaded!";
       if (autoFit) {
-        const fitted = await fitTo1200x798(file);
+        const fitted = await fitImage(file, targetWidth, targetHeight, fitMode);
         fileToSend = fitted.file;
         note =
-          fitted.original === `${TARGET_W}×${TARGET_H}`
-            ? `Uploaded (${TARGET_W}×${TARGET_H} px)`
-            : `Auto-fitted ${fitted.original} → ${TARGET_W}×${TARGET_H} px`;
+          fitted.original === `${targetWidth}×${targetHeight}`
+            ? `Uploaded (${targetWidth}×${targetHeight} px)`
+            : `Auto-fitted ${fitted.original} → ${targetWidth}×${targetHeight} px`;
       }
 
       const fd = new FormData();
@@ -188,17 +221,23 @@ export function ImageUploadField({
             onChange={(e) => setAutoFit(e.target.checked)}
             className="h-3.5 w-3.5 accent-[#eb662b]"
           />
-          Auto-fit 1200×798
+          Auto-fit {targetWidth}×{targetHeight}
         </label>
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         {/* Live Thumbnail */}
-        <div className="h-12 w-16 shrink-0 overflow-hidden rounded-lg border border-[#e3e6ee] bg-[#f8f9fc]">
+        <div
+          className={`shrink-0 overflow-hidden rounded-lg border border-[#e3e6ee] ${
+            fitMode === "contain"
+              ? "flex h-12 w-28 items-center justify-center bg-[#f3f5fa] p-1"
+              : "h-12 w-16 bg-[#f8f9fc]"
+          }`}
+        >
           <img
             src={value || fallbackSrc}
             alt={label}
-            className="h-full w-full object-cover"
+            className={fitMode === "contain" ? "max-h-full max-w-full object-contain" : "h-full w-full object-cover"}
           />
         </div>
 
@@ -273,7 +312,9 @@ export function ImageUploadField({
       {err && <p className="text-[11px] font-semibold text-red-600">{err}</p>}
       {!err && info && <p className="text-[11px] font-semibold text-green-700">{info}</p>}
       {!err && !info && (
-        <p className="text-[10px] text-muted">JPG, PNG, or WebP • Max 5 MB</p>
+        <p className="text-[10px] text-muted">
+          Recommended: <strong>{targetWidth}×{targetHeight} px</strong> • JPG, PNG, or WebP • Max 5 MB
+        </p>
       )}
 
       {/* Media Library Picker Modal */}

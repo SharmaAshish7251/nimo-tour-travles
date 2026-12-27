@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { requireAdminSession } from "@/lib/adminAuth";
+import { logAdminAction } from "@/lib/audit";
+import { isValidObjectId } from "@/lib/validators";
 import { Blog } from "@/models";
 import { slugify } from "@/lib/utils";
 import { CACHE_TAGS, revalidateCacheTags } from "@/lib/cache";
@@ -28,6 +30,7 @@ export async function POST(req: Request) {
       status: body?.status === "draft" ? "draft" : "published",
     });
     revalidateCacheTags([CACHE_TAGS.blogs, CACHE_TAGS.home]);
+    await logAdminAction(auth.session, "create", "blog", created.title);
     return NextResponse.json({ blog: created }, { status: 201 });
   } catch (err) {
     console.error(err);
@@ -42,7 +45,7 @@ export async function PATCH(req: Request) {
   try {
     const body = (await req.json().catch(() => null)) ?? {};
     const id = String(body?.id ?? body?._id ?? "").trim();
-    if (!id) return NextResponse.json({ error: "Missing blog id" }, { status: 400 });
+    if (!isValidObjectId(id)) return NextResponse.json({ error: "Invalid blog id" }, { status: 400 });
 
     const updates: Record<string, unknown> = {};
     if (body?.title !== undefined) {
@@ -66,6 +69,7 @@ export async function PATCH(req: Request) {
     if (!updated) return NextResponse.json({ error: "Blog not found" }, { status: 404 });
 
     revalidateCacheTags([CACHE_TAGS.blogs, CACHE_TAGS.home]);
+    await logAdminAction(auth.session, "update", "blog", (updated as any)?.title || id);
     return NextResponse.json({ blog: updated });
   } catch (err) {
     console.error(err);
@@ -80,10 +84,11 @@ export async function DELETE(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
-    if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
+    if (!isValidObjectId(id)) return NextResponse.json({ error: "Invalid blog id" }, { status: 400 });
     await connectDB();
-    await Blog.findByIdAndDelete(id);
+    const deleted = await Blog.findByIdAndDelete(id).lean();
     revalidateCacheTags([CACHE_TAGS.blogs, CACHE_TAGS.home]);
+    await logAdminAction(auth.session, "delete", "blog", (deleted as any)?.title || id);
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "Delete failed" }, { status: 500 });

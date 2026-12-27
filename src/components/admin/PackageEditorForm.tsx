@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faPlus,
@@ -291,8 +291,36 @@ export function PackageEditorForm({
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState<FullPackageDraft>(initialDraft);
-  const [tab, setTab] = useState<"basics" | "media" | "copy" | "itinerary">("basics");
-  const [expandedDay, setExpandedDay] = useState<number>(0);
+  const [tab, setTabState] = useState<"basics" | "media" | "copy" | "itinerary">("basics");
+  const [expandedDay, setExpandedDayState] = useState<number>(0);
+
+  const setTab = (next: "basics" | "media" | "copy" | "itinerary") => {
+    setTabState(next);
+    try { window.localStorage.setItem("nimo_pkg_tab", next); } catch {}
+  };
+
+  const setExpandedDay = (next: number) => {
+    setExpandedDayState(next);
+    try { window.localStorage.setItem("nimo_pkg_day", String(next)); } catch {}
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const savedTab = window.localStorage.getItem("nimo_pkg_tab");
+      if (savedTab === "basics" || savedTab === "media" || savedTab === "copy" || savedTab === "itinerary") {
+        setTabState(savedTab);
+      }
+      const rawDay = window.localStorage.getItem("nimo_pkg_day");
+      if (rawDay !== null && rawDay !== "") {
+        const savedDay = Number(rawDay);
+        const maxDay = (Array.isArray(initialDraft?.itineraryDays) ? initialDraft.itineraryDays.length : 0) - 1;
+        if (Number.isInteger(savedDay) && savedDay >= -1 && savedDay <= maxDay) {
+          setExpandedDayState(savedDay);
+        }
+      }
+    } catch {}
+  }, []);
 
   const [cityText, setCityText] = useState((initialDraft.cityBreakdown ?? []).join(", "));
   const [galleryText, setGalleryText] = useState(arrToLines(initialDraft.gallery));

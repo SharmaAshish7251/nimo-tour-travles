@@ -27,6 +27,7 @@ export interface HeaderConfig {
 
 export interface FooterConfig {
   showReviewStripOnHome: boolean;
+  showCurrency: boolean;
   reviewTitle: string;
   reviewSubtitle: string;
   googleRating: string;
@@ -120,6 +121,7 @@ export const DEFAULT_HEADER_CONFIG: HeaderConfig = {
 
 export const DEFAULT_FOOTER_CONFIG: FooterConfig = {
   showReviewStripOnHome: true,
+  showCurrency: true,
   reviewTitle: "Our Customers Love",
   reviewSubtitle: "Loved by travelers & industry partners across the world",
   googleRating: "4.7/5.0",
@@ -223,6 +225,7 @@ export function normalizeSiteLayout(rawHeader?: any, rawFooter?: any): SiteLayou
     },
     footer: {
       showReviewStripOnHome: f.showReviewStripOnHome !== false,
+      showCurrency: f.showCurrency !== false,
       reviewTitle: String(f.reviewTitle ?? def.footer.reviewTitle),
       reviewSubtitle: String(f.reviewSubtitle ?? def.footer.reviewSubtitle),
       googleRating: String(f.googleRating ?? def.footer.googleRating),

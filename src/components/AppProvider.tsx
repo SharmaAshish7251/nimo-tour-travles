@@ -6,6 +6,7 @@ import type { SessionUser } from "@/lib/auth";
 
 interface AppContextValue {
   user: SessionUser | null;
+  authLoading: boolean;
   setUser: (u: SessionUser | null) => void;
   refreshUser: () => Promise<void>;
   currency: CurrencyCode;
@@ -25,6 +26,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [currency, setCurrencyState] = useState<CurrencyCode>("INR");
   const [authModal, setAuthModal] = useState<"login" | "signup" | null>(null);
   const [enquiryOpen, setEnquiryOpen] = useState(false);
@@ -42,6 +44,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     } catch {
       setUser(null);
+    } finally {
+      setAuthLoading(false);
     }
   };
 
@@ -65,6 +69,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     <AppContext.Provider
       value={{
         user,
+        authLoading,
         setUser,
         refreshUser,
         currency,

@@ -1,26 +1,20 @@
 import { NextResponse } from "next/server";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { getSession } from "@/lib/auth";
+import { requireAdminSession } from "@/lib/adminAuth";
+import { logAdminAction } from "@/lib/audit";
+import { detectImageMime } from "@/lib/validators";
 
-const ALLOWED_TYPES: Record<string, string> = {
-  "image/jpeg": ".jpg",
-  "image/jpg": ".jpg",
-  "image/png": ".png",
-  "image/webp": ".webp",
-};
-
+const ALLOWED_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
 const ALLOWED_FOLDERS = new Set(["packages", "catalog", "destinations", "blogs"]);
 
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 
 export async function POST(req: Request) {
-  try {
-    const session = await getSession();
-    if (!session || (session.role !== "admin" && session.role !== "agent")) {
-      return NextResponse.json({ error: "Unauthorized — sign in as Admin to upload images." }, { status: 403 });
-    }
+  const auth = await requireAdminSession(false);
+  if (!auth.ok) return auth.response;
 
+  try {
     const formData = await req.formData();
     const file = formData.get("file");
     const rawFolder = String(formData.get("folder") ?? "packages").toLowerCase().trim();
@@ -30,8 +24,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "No image file provided." }, { status: 400 });
     }
 
-    const ext = ALLOWED_TYPES[file.type?.toLowerCase() ?? ""];
-    if (!ext) {
+    if (!ALLOWED_TYPES.has(file.type?.toLowerCase() ?? "")) {
       return NextResponse.json(
         { error: "Unsupported format. Please upload JPG, PNG, or WebP." },
         { status: 400 }
@@ -41,6 +34,15 @@ export async function POST(req: Request) {
     if (file.size <= 0 || file.size > MAX_BYTES) {
       return NextResponse.json(
         { error: "File must be smaller than 5 MB." },
+        { status: 400 }
+      );
+    }
+
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const detected = detectImageMime(buffer);
+    if (!detected) {
+      return NextResponse.json(
+        { error: "Invalid image file content. Only real JPG, PNG, or WebP images are accepted." },
         { status: 400 }
       );
     }
@@ -55,17 +57,17 @@ export async function POST(req: Request) {
       .replace(/^-+|-+$/g, "")
       .slice(0, 40) || "cover";
 
-    const fileName = `${Date.now()}-${safeBase}${ext}`;
+    const fileName = `${Date.now()}-${safeBase}${detected.ext}`;
     const targetPath = path.join(uploadDir, fileName);
 
-    const buffer = Buffer.from(await file.arrayBuffer());
     await fs.writeFile(targetPath, buffer);
+    await logAdminAction(auth.session, "upload", "media", `${folder}/${fileName}`);
 
     return NextResponse.json({
       url: `/uploads/${folder}/${fileName}`,
       fileName,
       sizeBytes: file.size,
-      type: file.type,
+      type: detected.mime,
     });
   } catch (err) {
     console.error("Image upload error:", err);

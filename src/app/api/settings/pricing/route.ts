@@ -15,6 +15,11 @@ export async function GET() {
         baseCurrency: doc?.baseCurrency || "INR",
         contactEmail: doc?.contactEmail || "info@nimotravels.com",
         contactPhone: doc?.contactPhone || "+91 12345 78901",
+        whatsappNumber: doc?.whatsappNumber || "",
+        siteUrl: doc?.siteUrl || "",
+        gstNumber: doc?.gstNumber || "",
+        invoiceFooter: doc?.invoiceFooter || "",
+        address: doc?.address || "",
       },
       { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" } }
     );
@@ -25,6 +30,11 @@ export async function GET() {
       baseCurrency: "INR",
       contactEmail: "info@nimotravels.com",
       contactPhone: "+91 12345 78901",
+      whatsappNumber: "",
+      siteUrl: "",
+      gstNumber: "",
+      invoiceFooter: "",
+      address: "",
     });
   }
 }

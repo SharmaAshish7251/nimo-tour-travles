@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { Review } from "@/models";
+import { Package, Review } from "@/models";
+import { checkRateLimit } from "@/lib/rateLimit";
+import { getClientIp } from "@/lib/validators";
 import { CACHE_TAGS, revalidateCacheTags } from "@/lib/cache";
 
 export async function POST(
@@ -9,11 +11,20 @@ export async function POST(
 ) {
   try {
     const { slug } = await context.params;
+    const ip = getClientIp(req);
+    const rl = checkRateLimit(`review:${ip}:${slug}`, 5, 60 * 60 * 1000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: `Too many reviews submitted. Please retry in ${rl.retryAfterSec}s.` },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
+
     const body = (await req.json().catch(() => null)) ?? {};
-    const authorName = String(body?.authorName ?? "").trim();
-    const title = String(body?.title ?? "").trim() || "Great experience";
-    const comment = String(body?.comment ?? "").trim();
-    const rating = Math.min(5, Math.max(1, Number(body?.rating) || 5));
+    const authorName = String(body?.authorName ?? "").trim().slice(0, 80);
+    const title = (String(body?.title ?? "").trim() || "Great experience").slice(0, 120);
+    const comment = String(body?.comment ?? "").trim().slice(0, 1500);
+    const rating = Math.min(5, Math.max(1, Math.round(Number(body?.rating) || 5)));
 
     if (!authorName || !comment) {
       return NextResponse.json(
@@ -22,33 +33,33 @@ export async function POST(
       );
     }
 
-    const fallbackReview = {
-      _id: `rev-${Date.now()}`,
-      packageSlug: slug,
-      authorName,
-      rating,
-      title,
-      comment,
-      status: "approved",
-      createdAt: new Date().toISOString().slice(0, 10),
-    };
-
     try {
       await connectDB();
+      const pkgExists = await Package.exists({ slug: String(slug) });
+      if (!pkgExists) {
+        return NextResponse.json({ error: "Package not found." }, { status: 404 });
+      }
       const created = await Review.create({
-        packageSlug: slug,
+        packageSlug: String(slug),
         authorName,
         rating,
         title,
         comment,
-        status: "approved",
+        status: "pending",
       });
-      revalidateCacheTags([CACHE_TAGS.reviews, CACHE_TAGS.packages]);
-      return NextResponse.json({ review: created }, { status: 201 });
-    } catch {
+      revalidateCacheTags([CACHE_TAGS.reviews]);
       return NextResponse.json(
-        { review: fallbackReview, offlinePreview: true },
+        {
+          review: created,
+          message: "Thank you! Your review has been submitted for approval.",
+        },
         { status: 201 }
+      );
+    } catch (err) {
+      console.error("Review submission error:", err);
+      return NextResponse.json(
+        { error: "Unable to submit review right now. Please try again shortly." },
+        { status: 503 }
       );
     }
   } catch {

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { Booking } from "@/models";
+import { Booking, Package } from "@/models";
 import { getSession } from "@/lib/auth";
+import { isValidEmail, normalizeEmail } from "@/lib/validators";
 import { generateRef } from "@/lib/utils";
 
 export async function GET() {
@@ -23,7 +24,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
+    const body = (await req.json().catch(() => null)) ?? {};
     const today = new Date().toISOString().slice(0, 10);
     const defaultEnd = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
     const startDate = String(body?.startDate || today);
@@ -43,39 +44,76 @@ export async function POST(req: Request) {
     }
 
     const session = await getSession();
+    const customerName = String(body?.customerName || session?.name || "").trim().slice(0, 120);
+    const customerEmail = normalizeEmail(body?.customerEmail || session?.email || "");
+    const customerPhone = String(body?.customerPhone ?? "").trim().slice(0, 30);
+
+    if (!customerName || !isValidEmail(customerEmail)) {
+      return NextResponse.json(
+        { error: "A valid customer name and email are required to create a booking." },
+        { status: 400 }
+      );
+    }
+
+    const adults = Math.max(1, Math.min(50, Math.floor(Number(body?.pax?.adults) || 2)));
+    const children = Math.max(0, Math.min(50, Math.floor(Number(body?.pax?.children) || 0)));
+    const infants = Math.max(0, Math.min(20, Math.floor(Number(body?.pax?.infants) || 0)));
+    const seniorCitizens = Math.max(0, Math.min(50, Math.floor(Number(body?.pax?.seniorCitizens) || 0)));
+
     const referenceCode = generateRef("BK");
     try {
       await connectDB();
+
+      // Derive authoritative baseline pricing from DB package when packageSlug is supplied
+      let computedPrice = Number(body?.totalPriceBase);
+      if (body?.packageSlug) {
+        const pkg = await Package.findOne({ slug: String(body.packageSlug) }).lean();
+        if (pkg) {
+          const perPerson = Number(pkg.basePricePerPerson) || 0;
+          const taxPct = Number(pkg.taxPercent) || 0;
+          const billableHeadcount = adults + seniorCitizens + children * 0.75;
+          const subtotal = Math.round(perPerson * billableHeadcount);
+          const serverFloor = Math.round(subtotal * (1 + taxPct / 100));
+          // Prevent client-side downward price tampering while allowing upgrades/add-ons
+          computedPrice = Number.isFinite(computedPrice) && computedPrice >= serverFloor ? computedPrice : serverFloor;
+        }
+      }
+
+      if (!Number.isFinite(computedPrice) || computedPrice <= 0) {
+        return NextResponse.json(
+          { error: "Invalid booking total price." },
+          { status: 400 }
+        );
+      }
+
       const created = await Booking.create({
         referenceCode,
         userId: session?.id,
-        customerName: body.customerName || session?.name || "Ajay Khanna",
-        customerEmail: body.customerEmail || session?.email || "ajay@example.com",
-        customerPhone: body.customerPhone || "",
-        packageSlug: body.packageSlug,
-        title: body.title,
-        subtitle: body.subtitle || "",
-        routeSummary: body.routeSummary || "",
-        coverImage: body.coverImage || "/images/figma/raw_20.png",
-        nights: Number(body.nights || 4),
-        days: Number(body.days || 5),
+        customerName,
+        customerEmail,
+        customerPhone,
+        packageSlug: body?.packageSlug ? String(body.packageSlug) : undefined,
+        title: String(body?.title || "Holiday Booking").trim().slice(0, 180),
+        subtitle: String(body?.subtitle ?? "").trim().slice(0, 240),
+        routeSummary: String(body?.routeSummary ?? "").trim().slice(0, 240),
+        coverImage: String(body?.coverImage || "/images/figma/raw_20.png"),
+        nights: Math.max(1, Math.min(60, Math.floor(Number(body?.nights) || 4))),
+        days: Math.max(1, Math.min(61, Math.floor(Number(body?.days) || 5))),
         startDate,
         endDate,
         status: "upcoming",
-        paymentStatus: "partial",
-        totalPriceBase: Number(body.totalPriceBase || 62983),
-        paidAmountBase: Math.round(Number(body.totalPriceBase || 62983) * 0.25),
-        pax: body.pax || { adults: 2, children: 0, infants: 0, seniorCitizens: 0 },
-        itineraryDays: body.itineraryDays || [],
+        paymentStatus: "unpaid",
+        totalPriceBase: Math.round(computedPrice),
+        paidAmountBase: 0,
+        pax: { adults, children, infants, seniorCitizens },
+        itineraryDays: Array.isArray(body?.itineraryDays) ? body.itineraryDays : [],
       });
       return NextResponse.json({ booking: created }, { status: 201 });
-    } catch {
+    } catch (err) {
+      console.error("Booking creation error:", err);
       return NextResponse.json(
-        {
-          booking: { referenceCode, title: body.title, status: "upcoming" },
-          offlinePreview: true,
-        },
-        { status: 201 }
+        { error: "Unable to create booking right now. Please try again shortly." },
+        { status: 503 }
       );
     }
   } catch {

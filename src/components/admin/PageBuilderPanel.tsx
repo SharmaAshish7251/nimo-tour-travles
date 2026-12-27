@@ -25,6 +25,7 @@ import {
   faTrash,
 } from "@fortawesome/free-solid-svg-icons";
 import { ImageUploadField } from "./ImageUploadField";
+import { PageLinkInput } from "./PageLinkInput";
 import { TravelLoader } from "@/components/TravelLoader";
 import {
   DEFAULT_PAGES,
@@ -84,8 +85,31 @@ export function PageBuilderPanel({ showToast }: Props) {
   const [pages, setPages] = useState<PageConfigDTO[]>(DEFAULT_PAGES);
   const [activeSlug, setActiveSlug] = useState("home");
   const [draft, setDraft] = useState<PageConfigDTO>(() => getDefaultPageConfig("home"));
-  const [editorTab, setEditorTab] = useState<"sections" | "seo">("sections");
-  const [expandedId, setExpandedId] = useState<string | null>("hero");
+  const [editorTab, setEditorTabState] = useState<"sections" | "seo">("sections");
+  const [expandedId, setExpandedIdState] = useState<string | null>("hero");
+
+  const setEditorTab = (next: "sections" | "seo") => {
+    setEditorTabState(next);
+    try { window.localStorage.setItem("nimo_pb_mode", next); } catch {}
+  };
+
+  const setExpandedId = (next: string | null) => {
+    setExpandedIdState(next);
+    try {
+      if (next) window.localStorage.setItem("nimo_pb_expanded", next);
+      else window.localStorage.removeItem("nimo_pb_expanded");
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const m = window.localStorage.getItem("nimo_pb_mode");
+      if (m === "sections" || m === "seo") setEditorTabState(m);
+      const ex = window.localStorage.getItem("nimo_pb_expanded");
+      if (ex) setExpandedIdState(ex);
+    } catch {}
+  }, []);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -111,6 +135,17 @@ export function PageBuilderPanel({ showToast }: Props) {
     );
   }, [draft, previewOpen]);
 
+  // Warn before closing tab with unsaved page builder edits
+  useEffect(() => {
+    if (!dirty || typeof window === "undefined") return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+
   const loadPages = async () => {
     setLoading(true);
     try {
@@ -119,8 +154,18 @@ export function PageBuilderPanel({ showToast }: Props) {
         const d = await res.json();
         const list: PageConfigDTO[] = Array.isArray(d?.pages) && d.pages.length > 0 ? d.pages : DEFAULT_PAGES;
         setPages(list);
-        const match = list.find((p) => p.slug === activeSlug) ?? list[0];
+        const savedSlug = typeof window !== "undefined" ? window.localStorage.getItem("nimo_pb_slug") : null;
+        const urlPage = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("page") : null;
+        const targetSlug = urlPage || savedSlug || activeSlug;
+        const match = list.find((p) => p.slug === targetSlug) ?? list[0];
+        setActiveSlug(match.slug);
         setDraft(JSON.parse(JSON.stringify(match)));
+        const savedExpanded = typeof window !== "undefined" ? window.localStorage.getItem("nimo_pb_expanded") : null;
+        if (savedExpanded && match.sections?.some((s) => s.id === savedExpanded)) {
+          setExpandedIdState(savedExpanded);
+        } else {
+          setExpandedIdState(match.sections?.[0]?.id ?? null);
+        }
         setDirty(false);
       } else {
         showToast("Could not load saved pages — showing defaults", "error");
@@ -144,6 +189,14 @@ export function PageBuilderPanel({ showToast }: Props) {
     setExpandedId(found.sections?.[0]?.id ?? null);
     setDirty(false);
     setPreviewBust(Date.now());
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem("nimo_pb_slug", slug);
+        const url = new URL(window.location.href);
+        url.searchParams.set("page", slug);
+        window.history.replaceState({}, "", url.toString());
+      } catch {}
+    }
   };
 
   const seoReport = useMemo(() => calcSeoScore(draft), [draft]);
@@ -200,7 +253,21 @@ export function PageBuilderPanel({ showToast }: Props) {
     }
   };
 
+  const handleRevertSaved = () => {
+    const saved = pages.find((p) => p.slug === activeSlug) ?? getDefaultPageConfig(activeSlug);
+    setDraft(JSON.parse(JSON.stringify(saved)));
+    setDirty(false);
+    setPreviewBust(Date.now());
+    showToast("Reverted to last saved version");
+  };
+
   const handleReset = async () => {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`Reset "${draft.label}" back to the factory Figma defaults? Any custom edits on this page will be overwritten.`)
+    ) {
+      return;
+    }
     setSaving(true);
     try {
       const res = await fetch("/api/admin/pages", {
@@ -248,6 +315,16 @@ export function PageBuilderPanel({ showToast }: Props) {
             <FontAwesomeIcon icon={faDesktop} className="h-3.5 w-3.5" aria-hidden="true" />
             {previewOpen ? "Hide Preview" : "Show Preview"}
           </button>
+          {dirty && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleRevertSaved}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3.5 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+            >
+              Revert Saved
+            </button>
+          )}
           <button
             type="button"
             disabled={saving}
@@ -546,11 +623,11 @@ export function PageBuilderPanel({ showToast }: Props) {
                           </div>
                           <div>
                             <label className="mb-1 block font-bold text-navy">CTA Button Link</label>
-                            <input
+                            <PageLinkInput
                               value={sec.ctaLink ?? ""}
-                              onChange={(e) => updateSection(sec.id, { ctaLink: e.target.value })}
+                              onChange={(val) => updateSection(sec.id, { ctaLink: val })}
                               placeholder="/packages"
-                              className="w-full rounded-xl border border-[#e3e6ee] bg-white px-3 py-2 outline-none focus:border-primary"
+                              inputClassName="w-full rounded-xl border border-[#e3e6ee] bg-white px-3 py-2 text-xs outline-none focus:border-primary"
                             />
                           </div>
                         </div>

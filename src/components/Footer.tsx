@@ -9,7 +9,10 @@ import {
   faMobileScreenButton,
   faEnvelope,
   faStar,
+  faGlobe,
 } from "@fortawesome/free-solid-svg-icons";
+import { useApp } from "@/components/AppProvider";
+import type { CurrencyCode } from "@/lib/utils";
 import {
   faLinkedinIn,
   faFacebookF,
@@ -26,6 +29,7 @@ import {
 export function Footer() {
   const pathname = usePathname();
   const isHome = pathname === "/";
+  const { currency, setCurrency } = useApp();
   const [cfg, setCfg] = useState<FooterConfig>(DEFAULT_FOOTER_CONFIG);
 
   useEffect(() => {
@@ -105,7 +109,11 @@ export function Footer() {
       {/* Main Footer Content */}
       <div className="container-vt py-14">
         <Link href="/" className="inline-flex items-center gap-2.5">
-          <img src={cfg.logoUrl || "/svg/figma/logo_mark.svg"} alt={cfg.brandName} className="h-7 w-auto" />
+          <img
+            src={cfg.logoUrl || "/svg/figma/logo_mark.svg"}
+            alt={cfg.brandName}
+            className="h-8 w-auto max-w-[180px] object-contain"
+          />
           <span className="text-[22px] font-extrabold tracking-tight text-white">
             {cfg.brandName}
           </span>
@@ -185,6 +193,23 @@ export function Footer() {
         <div className="container-vt flex flex-col items-center justify-between gap-3 py-5 text-[11px] text-white/55 sm:flex-row">
           <p>{cfg.copyrightText}</p>
           <div className="flex flex-wrap items-center gap-4">
+            {cfg.showCurrency && (
+              <label className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-semibold text-white/85">
+                <FontAwesomeIcon icon={faGlobe} className="h-3 w-3 text-primary" aria-hidden="true" />
+                <select
+                  aria-label="Footer currency selector"
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+                  className="cursor-pointer bg-transparent outline-none"
+                >
+                  <option value="INR" className="text-navy">INR (₹)</option>
+                  <option value="USD" className="text-navy">USD ($)</option>
+                  <option value="AED" className="text-navy">AED</option>
+                  <option value="EUR" className="text-navy">EUR (€)</option>
+                  <option value="GBP" className="text-navy">GBP (£)</option>
+                </select>
+              </label>
+            )}
             {(cfg.legalLinks ?? []).map((lk, i) => (
               <span key={`lg-${i}`} className="inline-flex items-center gap-4">
                 {i > 0 && <span className="text-white/25">|</span>}

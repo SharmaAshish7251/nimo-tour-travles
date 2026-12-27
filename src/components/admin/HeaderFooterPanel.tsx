@@ -17,6 +17,7 @@ import {
   faGripLines,
 } from "@fortawesome/free-solid-svg-icons";
 import { ImageUploadField } from "./ImageUploadField";
+import { PageLinkInput } from "./PageLinkInput";
 import { TravelLoader } from "@/components/TravelLoader";
 import {
   getDefaultSiteLayout,
@@ -30,7 +31,28 @@ interface Props {
 
 export function HeaderFooterPanel({ showToast }: Props) {
   const [draft, setDraft] = useState<SiteLayoutDTO>(() => getDefaultSiteLayout());
-  const [tab, setTab] = useState<"header" | "footer">("header");
+  const [tab, setTabState] = useState<"header" | "footer">("header");
+
+  const setTab = (next: "header" | "footer") => {
+    setTabState(next);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem("nimo_layout_subtab", next);
+        const url = new URL(window.location.href);
+        url.searchParams.set("sub", next);
+        window.history.replaceState({}, "", url.toString());
+      } catch {}
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const fromUrl = new URLSearchParams(window.location.search).get("sub");
+      const saved = fromUrl || window.localStorage.getItem("nimo_layout_subtab");
+      if (saved === "header" || saved === "footer") setTabState(saved);
+    } catch {}
+  }, []);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -109,7 +131,24 @@ export function HeaderFooterPanel({ showToast }: Props) {
     }
   };
 
+  // Warn before closing tab with unsaved Header & Footer edits
+  useEffect(() => {
+    if (!dirty || typeof window === "undefined") return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+
   const handleReset = async () => {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm("Reset both Header and Footer back to factory Figma defaults?")
+    ) {
+      return;
+    }
     setSaving(true);
     try {
       const res = await fetch("/api/site-layout", { method: "POST" });
@@ -163,15 +202,15 @@ export function HeaderFooterPanel({ showToast }: Props) {
             }}
             className="rounded-lg border border-[#e3e6ee] bg-white px-2.5 py-1.5 sm:col-span-4"
           />
-          <input
-            placeholder="/path or https://..."
+          <PageLinkInput
             value={lk.href}
-            onChange={(e) => {
+            placeholder="/path or https://..."
+            onChange={(val) => {
               const next = [...links];
-              next[idx] = { ...next[idx], href: e.target.value };
+              next[idx] = { ...next[idx], href: val };
               onUpdate(next);
             }}
-            className="rounded-lg border border-[#e3e6ee] bg-white px-2.5 py-1.5 sm:col-span-5"
+            className="sm:col-span-5"
           />
           <div className="flex items-center justify-end gap-1 sm:col-span-3">
             <button
@@ -344,11 +383,11 @@ export function HeaderFooterPanel({ showToast }: Props) {
                     onChange={(e) => updateHeader({ announcementText: e.target.value })}
                     className="rounded-xl border border-[#e3e6ee] px-3 py-2 sm:col-span-2"
                   />
-                  <input
+                  <PageLinkInput
                     placeholder="/plan-trip"
                     value={draft.header.announcementLink}
-                    onChange={(e) => updateHeader({ announcementLink: e.target.value })}
-                    className="rounded-xl border border-[#e3e6ee] px-3 py-2"
+                    onChange={(val) => updateHeader({ announcementLink: val })}
+                    inputClassName="w-full rounded-xl border border-[#e3e6ee] bg-white px-3 py-2 text-xs outline-none focus:border-primary"
                   />
                 </div>
               </div>
@@ -367,10 +406,11 @@ export function HeaderFooterPanel({ showToast }: Props) {
                   </div>
                   <div>
                     <label className="mb-1 block font-bold text-navy">Primary CTA Link</label>
-                    <input
+                    <PageLinkInput
                       value={draft.header.ctaLink}
-                      onChange={(e) => updateHeader({ ctaLink: e.target.value })}
-                      className="w-full rounded-xl border border-[#e3e6ee] px-3 py-2"
+                      placeholder="/plan-trip"
+                      onChange={(val) => updateHeader({ ctaLink: val })}
+                      inputClassName="w-full rounded-xl border border-[#e3e6ee] bg-white px-3 py-2 text-xs outline-none focus:border-primary"
                     />
                   </div>
                 </div>
@@ -439,15 +479,15 @@ export function HeaderFooterPanel({ showToast }: Props) {
                           }}
                           className="rounded-lg border border-[#e3e6ee] px-2.5 py-1.5 font-bold text-navy sm:col-span-5"
                         />
-                        <input
+                        <PageLinkInput
                           value={nav.href}
                           placeholder="/path"
-                          onChange={(e) => {
+                          onChange={(val) => {
                             const next = [...draft.header.navItems];
-                            next[ni] = { ...next[ni], href: e.target.value };
+                            next[ni] = { ...next[ni], href: val };
                             updateHeader({ navItems: next });
                           }}
-                          className="rounded-lg border border-[#e3e6ee] px-2.5 py-1.5 sm:col-span-4"
+                          className="sm:col-span-4"
                         />
                         <div className="flex items-center justify-end gap-1 sm:col-span-3">
                           <button
@@ -612,17 +652,28 @@ export function HeaderFooterPanel({ showToast }: Props) {
 
               {/* Home Review Strip */}
               <div className="card-vt space-y-3 p-5 text-xs">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-bold text-navy">Home &ldquo;Our Customers Love&rdquo; Strip</p>
-                  <label className="flex cursor-pointer items-center gap-2 font-bold text-navy">
-                    <input
-                      type="checkbox"
-                      checked={draft.footer.showReviewStripOnHome}
-                      onChange={(e) => updateFooter({ showReviewStripOnHome: e.target.checked })}
-                      className="h-4 w-4 accent-[#eb662b]"
-                    />
-                    Show on Home
-                  </label>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <label className="flex cursor-pointer items-center gap-2 font-bold text-navy">
+                      <input
+                        type="checkbox"
+                        checked={draft.footer.showCurrency}
+                        onChange={(e) => updateFooter({ showCurrency: e.target.checked })}
+                        className="h-4 w-4 accent-[#eb662b]"
+                      />
+                      Show Currency Switcher
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2 font-bold text-navy">
+                      <input
+                        type="checkbox"
+                        checked={draft.footer.showReviewStripOnHome}
+                        onChange={(e) => updateFooter({ showReviewStripOnHome: e.target.checked })}
+                        className="h-4 w-4 accent-[#eb662b]"
+                      />
+                      Show on Home
+                    </label>
+                  </div>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <input

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faPlus,
@@ -11,6 +11,8 @@ import {
   faTriangleExclamation,
   faArrowRight,
   faCircleCheck,
+  faClock,
+  faPlaneDeparture,
 } from "@fortawesome/free-solid-svg-icons";
 import { formatPrice, type CurrencyCode } from "@/lib/utils";
 import { RevenueTrendChart } from "./RevenueTrendChart";
@@ -45,6 +47,32 @@ export function DashboardPanel({
   onNewPackage,
   onSelectBooking,
 }: Props) {
+  const { overdueEnquiries, urgentDepartures } = useMemo(() => {
+    const now = Date.now();
+    const dayMs = 86400000;
+    const todayIso = new Date(now).toISOString().slice(0, 10);
+    const in7Iso = new Date(now + 7 * dayMs).toISOString().slice(0, 10);
+
+    const overdue = (Array.isArray(enquiries) ? enquiries : []).filter((e) => {
+      if (e?.status !== "pending") return false;
+      const t = e?.updatedAt || e?.createdAt;
+      if (!t) return false;
+      const ts = new Date(t).getTime();
+      return Number.isFinite(ts) && now - ts > dayMs;
+    });
+
+    const departures = (Array.isArray(bookings) ? bookings : []).filter((b) => {
+      if (b?.status !== "upcoming") return false;
+      const start = String(b?.startDate ?? "").slice(0, 10);
+      if (!start || start < todayIso || start > in7Iso) return false;
+      const unpaid = b?.paymentStatus !== "paid";
+      const missingFlights = !Array.isArray(b?.flights) || b.flights.length === 0;
+      return unpaid || missingFlights;
+    });
+
+    return { overdueEnquiries: overdue, urgentDepartures: departures };
+  }, [enquiries, bookings]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -144,6 +172,28 @@ export function DashboardPanel({
                 {Number(stats?.unpaidBookings) || 0} Bookings with pending balance
               </span>
               <FontAwesomeIcon icon={faArrowRight} className="h-3 w-3 text-red-700" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("enquiries", { enqStatus: "pending" })}
+              className="flex min-h-[40px] w-full items-center justify-between rounded-xl border border-orange-200 bg-orange-50/70 px-3.5 py-3 text-left transition hover:bg-orange-50"
+            >
+              <span className="flex items-center gap-2 font-semibold text-orange-900">
+                <FontAwesomeIcon icon={faClock} className="h-3.5 w-3.5 text-orange-600" aria-hidden="true" />
+                {overdueEnquiries.length} Overdue enquiries (&gt;24h SLA)
+              </span>
+              <FontAwesomeIcon icon={faArrowRight} className="h-3 w-3 text-orange-700" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("bookings")}
+              className="flex min-h-[40px] w-full items-center justify-between rounded-xl border border-purple-200 bg-purple-50/70 px-3.5 py-3 text-left transition hover:bg-purple-50"
+            >
+              <span className="flex items-center gap-2 font-semibold text-purple-900">
+                <FontAwesomeIcon icon={faPlaneDeparture} className="h-3.5 w-3.5 text-purple-600" aria-hidden="true" />
+                {urgentDepartures.length} Departing in 7d needing action
+              </span>
+              <FontAwesomeIcon icon={faArrowRight} className="h-3 w-3 text-purple-700" aria-hidden="true" />
             </button>
             <button
               type="button"

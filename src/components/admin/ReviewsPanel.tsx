@@ -30,7 +30,26 @@ const EMPTY_TESTIMONIAL = {
 };
 
 export function ReviewsPanel({ showToast, onRequestDelete }: Props) {
-  const [tab, setTab] = useState<"reviews" | "testimonials">("reviews");
+  const [tab, setTabState] = useState<"reviews" | "testimonials">("reviews");
+
+  const setTab = (next: "reviews" | "testimonials") => {
+    setTabState(next);
+    try {
+      window.localStorage.setItem("nimo_reviews_tab", next);
+      const url = new URL(window.location.href);
+      url.searchParams.set("reviews", next);
+      window.history.replaceState({}, "", url.toString());
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const fromUrl = new URLSearchParams(window.location.search).get("reviews");
+      const saved = fromUrl || window.localStorage.getItem("nimo_reviews_tab");
+      if (saved === "reviews" || saved === "testimonials") setTabState(saved);
+    } catch {}
+  }, []);
   const [loading, setLoading] = useState(true);
   const [reviews, setReviews] = useState<any[]>([]);
   const [testimonials, setTestimonials] = useState<any[]>([]);

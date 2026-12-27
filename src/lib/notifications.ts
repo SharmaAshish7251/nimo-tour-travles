@@ -4,6 +4,15 @@ export interface NotificationPayload {
   html: string;
 }
 
+export function escapeHtml(raw: unknown): string {
+  return String(raw ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 /**
  * Pluggable transactional email hook.
  * Set RESEND_API_KEY and EMAIL_FROM in .env to enable live delivery via Resend.

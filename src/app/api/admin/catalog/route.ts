@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { requireAdminSession } from "@/lib/adminAuth";
+import { logAdminAction } from "@/lib/audit";
+import { isValidObjectId } from "@/lib/validators";
 import { Hotel, Activity, Transfer } from "@/models";
 import { CACHE_TAGS, revalidateCacheTags } from "@/lib/cache";
 
@@ -116,6 +118,8 @@ export async function POST(req: Request) {
     }
 
     revalidateCacheTags([CACHE_TAGS.planner, CACHE_TAGS.home]);
+    const label = (created as any)?.name || (created as any)?.title || kind;
+    await logAdminAction(auth.session, "create", kind, String(label));
     return NextResponse.json({ item: created, kind }, { status: 201 });
   } catch (err) {
     console.error(err);
@@ -131,8 +135,8 @@ export async function PATCH(req: Request) {
     const body = (await req.json().catch(() => null)) ?? {};
     const kind = parseKind(body?.kind);
     const id = String(body?.id ?? body?._id ?? "").trim();
-    if (!kind || !id) {
-      return NextResponse.json({ error: "Missing catalog kind or id" }, { status: 400 });
+    if (!kind || !isValidObjectId(id)) {
+      return NextResponse.json({ error: "Invalid catalog kind or id" }, { status: 400 });
     }
 
     await connectDB();
@@ -191,6 +195,8 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "Catalog item not found" }, { status: 404 });
     }
     revalidateCacheTags([CACHE_TAGS.planner, CACHE_TAGS.home]);
+    const label = (updated as any)?.name || (updated as any)?.title || id;
+    await logAdminAction(auth.session, "update", kind, String(label));
     return NextResponse.json({ item: updated, kind });
   } catch (err) {
     console.error(err);
@@ -206,15 +212,17 @@ export async function DELETE(req: Request) {
     const { searchParams } = new URL(req.url);
     const kind = parseKind(searchParams.get("kind"));
     const id = searchParams.get("id");
-    if (!kind || !id) {
-      return NextResponse.json({ error: "Missing kind or id" }, { status: 400 });
+    if (!kind || !isValidObjectId(id)) {
+      return NextResponse.json({ error: "Invalid kind or id" }, { status: 400 });
     }
     await connectDB();
-    if (kind === "hotel") await Hotel.findByIdAndDelete(id);
-    else if (kind === "activity") await Activity.findByIdAndDelete(id);
-    else await Transfer.findByIdAndDelete(id);
+    let deleted: any = null;
+    if (kind === "hotel") deleted = await Hotel.findByIdAndDelete(id).lean();
+    else if (kind === "activity") deleted = await Activity.findByIdAndDelete(id).lean();
+    else deleted = await Transfer.findByIdAndDelete(id).lean();
 
     revalidateCacheTags([CACHE_TAGS.planner, CACHE_TAGS.home]);
+    await logAdminAction(auth.session, "delete", kind, String(deleted?.name || deleted?.title || id));
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error(err);

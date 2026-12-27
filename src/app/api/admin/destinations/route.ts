@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { requireAdminSession } from "@/lib/adminAuth";
+import { logAdminAction } from "@/lib/audit";
+import { isValidObjectId } from "@/lib/validators";
 import { Destination } from "@/models";
 import { slugify } from "@/lib/utils";
 import { CACHE_TAGS, revalidateCacheTags } from "@/lib/cache";
@@ -30,6 +32,7 @@ export async function POST(req: Request) {
       displayOrder: Number(body?.displayOrder) || 10,
     });
     revalidateCacheTags([CACHE_TAGS.home, CACHE_TAGS.planner]);
+    await logAdminAction(auth.session, "create", "destination", created.name);
     return NextResponse.json({ destination: created }, { status: 201 });
   } catch (err) {
     console.error(err);
@@ -44,7 +47,7 @@ export async function PATCH(req: Request) {
   try {
     const body = (await req.json().catch(() => null)) ?? {};
     const id = String(body?.id ?? body?._id ?? "").trim();
-    if (!id) return NextResponse.json({ error: "Missing destination id" }, { status: 400 });
+    if (!isValidObjectId(id)) return NextResponse.json({ error: "Invalid destination id" }, { status: 400 });
 
     const updates: Record<string, unknown> = {};
     if (body?.name !== undefined) {
@@ -70,6 +73,7 @@ export async function PATCH(req: Request) {
     if (!updated) return NextResponse.json({ error: "Destination not found" }, { status: 404 });
 
     revalidateCacheTags([CACHE_TAGS.home, CACHE_TAGS.planner]);
+    await logAdminAction(auth.session, "update", "destination", (updated as any)?.name || id);
     return NextResponse.json({ destination: updated });
   } catch (err) {
     console.error(err);
@@ -84,10 +88,11 @@ export async function DELETE(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
-    if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
+    if (!isValidObjectId(id)) return NextResponse.json({ error: "Invalid destination id" }, { status: 400 });
     await connectDB();
-    await Destination.findByIdAndDelete(id);
+    const deleted = await Destination.findByIdAndDelete(id).lean();
     revalidateCacheTags([CACHE_TAGS.home, CACHE_TAGS.planner]);
+    await logAdminAction(auth.session, "delete", "destination", (deleted as any)?.name || id);
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "Delete failed" }, { status: 500 });

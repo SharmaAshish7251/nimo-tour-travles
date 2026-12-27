@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -42,6 +42,7 @@ import {
   faFire,
   faLayerGroup,
   faWindowMaximize,
+  faImages,
 } from "@fortawesome/free-solid-svg-icons";
 import { useApp } from "@/components/AppProvider";
 import { formatPrice } from "@/lib/utils";
@@ -73,16 +74,79 @@ import { EnquiriesPanel } from "@/components/admin/EnquiriesPanel";
 import { BookingsPanel } from "@/components/admin/BookingsPanel";
 import { DestinationsPanel } from "@/components/admin/DestinationsPanel";
 import { CmsPanel } from "@/components/admin/CmsPanel";
+import { MediaLibraryPanel } from "@/components/admin/MediaLibraryPanel";
+import { QuickCreateModal } from "@/components/admin/QuickCreateModal";
+import { CommandPalette } from "@/components/admin/CommandPalette";
+import { PackagesPanel } from "@/components/admin/PackagesPanel";
+import { UsersPanel } from "@/components/admin/UsersPanel";
+import { ConfirmDeleteModal } from "@/components/admin/ConfirmDeleteModal";
 import {
   ENQUIRY_STATUS_STYLE,
   type AdminSection,
 } from "@/components/admin/adminTypes";
 
+const VALID_SECTIONS: AdminSection[] = [
+  "dashboard",
+  "enquiries",
+  "bookings",
+  "packages",
+  "catalog",
+  "destinations",
+  "media",
+  "pages",
+  "layout",
+  "cms",
+  "reviews",
+  "users",
+  "settings",
+];
+
+function isValidSection(v: string | null): v is AdminSection {
+  return Boolean(v && (VALID_SECTIONS as string[]).includes(v));
+}
+
 export default function AdminPage() {
-  const { user, openAuthModal, showToast, currency } = useApp();
-  const [section, setSection] = useState<AdminSection>("dashboard");
+  const { user, authLoading, openAuthModal, showToast, currency } = useApp();
+  const [section, setSectionState] = useState<AdminSection>("dashboard");
+
+  const setSection = (next: AdminSection) => {
+    setSectionState(next);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem("nimo_admin_tab", next);
+        const url = new URL(window.location.href);
+        url.searchParams.set("tab", next);
+        window.history.replaceState({}, "", url.toString());
+      } catch {
+        // safe no-op
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = params.get("tab");
+      const fromStorage = window.localStorage.getItem("nimo_admin_tab");
+      if (isValidSection(fromUrl)) {
+        setSectionState(fromUrl);
+        window.localStorage.setItem("nimo_admin_tab", fromUrl);
+      } else if (isValidSection(fromStorage)) {
+        setSectionState(fromStorage);
+        const url = new URL(window.location.href);
+        url.searchParams.set("tab", fromStorage);
+        window.history.replaceState({}, "", url.toString());
+      }
+    } catch {
+      // safe no-op
+    }
+  }, []);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState("");
+  const [quickCreateKind, setQuickCreateKind] = useState<"booking" | "enquiry" | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const hasRestoredPkgRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [dbConnected, setDbConnected] = useState<boolean | null>(null);
 
@@ -109,8 +173,24 @@ export default function AdminPage() {
     baseCurrency: "INR",
     contactEmail: "info@nimotravels.com",
     contactPhone: "+91 12345 78901",
+    whatsappNumber: "",
+    siteUrl: "",
+    gstNumber: "",
+    invoiceFooter: "",
   });
+  const [settingsDirty, setSettingsDirty] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
+
+  // Warn before unloading tab with unsaved brand/pricing settings
+  useEffect(() => {
+    if (!settingsDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [settingsDirty]);
 
   // Package Create / Edit Full Editor
   const [newPkgOpen, setNewPkgOpen] = useState(false);
@@ -121,6 +201,26 @@ export default function AdminPage() {
 
   // P0 Safety: Delete confirmation modal
   const [confirmDelete, setConfirmDelete] = useState<{ label: string; onConfirm: () => Promise<void> } | null>(null);
+
+  // Global Ctrl+K / Cmd+K shortcut + Escape closes active drawers/modals
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+        return;
+      }
+      if (e.key === "Escape") {
+        if (confirmDelete) setConfirmDelete(null);
+        else if (quickCreateKind) setQuickCreateKind(null);
+        else if (selectedBk) setSelectedBk(null);
+        else if (selectedEnq) setSelectedEnq(null);
+        else if (mobileNavOpen) setMobileNavOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [confirmDelete, quickCreateKind, selectedBk, selectedEnq, mobileNavOpen]);
 
   // P1 Drawer Reply / Note inputs
   const [replyText, setReplyText] = useState("");
@@ -144,7 +244,12 @@ export default function AdminPage() {
           baseCurrency: s?.baseCurrency || "INR",
           contactEmail: s?.contactEmail || "info@nimotravels.com",
           contactPhone: s?.contactPhone || "+91 12345 78901",
+          whatsappNumber: s?.whatsappNumber || "",
+          siteUrl: s?.siteUrl || "",
+          gstNumber: s?.gstNumber || "",
+          invoiceFooter: s?.invoiceFooter || "",
         });
+        setSettingsDirty(false);
       }
       if (res.ok) {
         const d = await res.json();
@@ -153,6 +258,23 @@ export default function AdminPage() {
         setPipeline(d?.pipeline ?? {});
         setDestBreakdown(Array.isArray(d?.destinationBreakdown) ? d.destinationBreakdown : []);
         setPackages(Array.isArray(d?.packages) ? d.packages : []);
+        // Re-open the exact package the user was editing before reload (once on initial load)
+        if (!silent && !hasRestoredPkgRef.current && typeof window !== "undefined") {
+          hasRestoredPkgRef.current = true;
+          try {
+            const urlPkg = new URLSearchParams(window.location.search).get("pkg");
+            const savedPkgSlug = urlPkg || window.localStorage.getItem("nimo_pkg_editing_slug");
+            if (savedPkgSlug && Array.isArray(d?.packages)) {
+              const found = d.packages.find((p: any) => p?.slug === savedPkgSlug);
+              if (found) {
+                setEditingPkgMode("edit");
+                setEditingPkgDraft(normalizePackageToDraft(found));
+                setPkgEditorKey((k) => k + 1);
+                setNewPkgOpen(true);
+              }
+            }
+          } catch {}
+        }
         setEnquiries(Array.isArray(d?.enquiries) ? d.enquiries : []);
         setBookings(Array.isArray(d?.bookings) ? d.bookings : []);
         setDestinations(Array.isArray(d?.destinations) ? d.destinations : []);
@@ -168,13 +290,14 @@ export default function AdminPage() {
   };
 
   useEffect(() => {
+    if (authLoading) return;
     if (isAuthorizedAdmin) {
       loadAll();
     } else {
       setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthorizedAdmin]);
+  }, [isAuthorizedAdmin, authLoading]);
 
   const q = globalSearch.trim().toLowerCase();
 
@@ -188,6 +311,73 @@ export default function AdminPage() {
       ),
     [packages, q]
   );
+
+  const handleBulkUpdate = async (
+    entity: "enquiries" | "bookings" | "packages",
+    ids: string[],
+    patch: Record<string, unknown>
+  ) => {
+    const res = await fetch("/api/admin/bulk", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ entity, ids, ...patch }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (res.ok) {
+      showToast(`Updated ${d?.modified ?? ids.length} ${entity}`);
+      loadAll(true);
+    } else {
+      showToast(d?.error || "Bulk update failed", "error");
+    }
+  };
+
+  const handleDeleteEnquiry = (item: any) => {
+    setConfirmDelete({
+      label: `Enquiry ${item?.referenceCode || item?.title}`,
+      onConfirm: async () => {
+        const res = await fetch(`/api/admin/enquiries/${item._id}`, { method: "DELETE" });
+        const d = await res.json().catch(() => ({}));
+        if (res.ok) {
+          showToast("Enquiry deleted");
+          loadAll(true);
+        } else {
+          showToast(d?.error || "Admin privileges required to delete enquiries", "error");
+        }
+      },
+    });
+  };
+
+  const handleDeleteBooking = (item: any) => {
+    setConfirmDelete({
+      label: `Booking ${item?.referenceCode || item?.title}`,
+      onConfirm: async () => {
+        const res = await fetch(`/api/admin/bookings/${item._id}`, { method: "DELETE" });
+        const d = await res.json().catch(() => ({}));
+        if (res.ok) {
+          showToast("Booking deleted");
+          loadAll(true);
+        } else {
+          showToast(d?.error || "Admin privileges required to delete bookings", "error");
+        }
+      },
+    });
+  };
+
+  const handleDeleteUser = (u: any) => {
+    setConfirmDelete({
+      label: `User ${u?.email || u?.name}`,
+      onConfirm: async () => {
+        const res = await fetch(`/api/admin/users/${u._id}`, { method: "DELETE" });
+        const d = await res.json().catch(() => ({}));
+        if (res.ok) {
+          showToast("User deleted");
+          loadAll(true);
+        } else {
+          showToast(d?.error || "Could not delete user", "error");
+        }
+      },
+    });
+  };
 
   const handleQuickMoveStage = async (id: string, nextStatus: string) => {
     const res = await fetch(`/api/admin/enquiries/${id}`, {
@@ -213,6 +403,7 @@ export default function AdminPage() {
         body: JSON.stringify({ ...brandSettings, pricingConfig }),
       });
       if (res.ok) {
+        setSettingsDirty(false);
         showToast("Settings & dynamic pricing rules saved to MongoDB!");
       } else {
         showToast("Failed to save settings", "error");
@@ -230,11 +421,29 @@ export default function AdminPage() {
     else showToast("Could not refresh cache", "error");
   };
 
+  const syncPkgUrl = (slug: string | null) => {
+    if (typeof window === "undefined") return;
+    try {
+      const url = new URL(window.location.href);
+      if (slug) url.searchParams.set("pkg", slug);
+      else url.searchParams.delete("pkg");
+      window.history.replaceState({}, "", url.toString());
+    } catch {}
+  };
+
+  const closePackageEditor = () => {
+    setNewPkgOpen(false);
+    try { window.localStorage.removeItem("nimo_pkg_editing_slug"); } catch {}
+    syncPkgUrl(null);
+  };
+
   const openCreatePackage = () => {
     setEditingPkgMode("create");
     setEditingPkgDraft(createEmptyPackageDraft());
     setPkgEditorKey((k) => k + 1);
     setNewPkgOpen(true);
+    try { window.localStorage.removeItem("nimo_pkg_editing_slug"); } catch {}
+    syncPkgUrl(null);
   };
 
   const openEditPackage = (pkg: any) => {
@@ -242,6 +451,8 @@ export default function AdminPage() {
     setEditingPkgDraft(normalizePackageToDraft(pkg));
     setPkgEditorKey((k) => k + 1);
     setNewPkgOpen(true);
+    try { if (pkg?.slug) window.localStorage.setItem("nimo_pkg_editing_slug", String(pkg.slug)); } catch {}
+    syncPkgUrl(pkg?.slug ? String(pkg.slug) : null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -259,6 +470,7 @@ export default function AdminPage() {
       if (res.ok) {
         const savedData = await res.json().catch(() => ({}));
         const savedPkg = savedData?.package;
+        const activeSavedSlug = savedPkg?.slug || draft?.slug;
         if (savedPkg) {
           setEditingPkgMode("edit");
           setEditingPkgDraft(normalizePackageToDraft(savedPkg));
@@ -266,6 +478,9 @@ export default function AdminPage() {
           setEditingPkgDraft(draft);
           if (!isEdit) setEditingPkgMode("edit");
         }
+        try {
+          if (activeSavedSlug) window.localStorage.setItem("nimo_pkg_editing_slug", String(activeSavedSlug));
+        } catch {}
         showToast(isEdit ? "Package updated & cache refreshed!" : "Package created & cache refreshed!");
         loadAll(true);
       } else {
@@ -282,6 +497,12 @@ export default function AdminPage() {
   const handleDeletePackage = async (slug: string) => {
     const res = await fetch(`/api/packages/${slug}`, { method: "DELETE" });
     if (res.ok) {
+      try {
+        if (window.localStorage.getItem("nimo_pkg_editing_slug") === slug) {
+          window.localStorage.removeItem("nimo_pkg_editing_slug");
+          setNewPkgOpen(false);
+        }
+      } catch {}
       showToast("Package deleted");
       loadAll();
     } else {
@@ -426,23 +647,61 @@ export default function AdminPage() {
     }
   };
 
-  const navItems = useMemo<{ id: AdminSection; label: string; icon: any; badge?: number }[]>(
+  const navGroups = useMemo<
+    { label: string; items: { id: AdminSection; label: string; icon: any; badge?: number }[] }[]
+  >(
     () => [
-      { id: "dashboard", label: "Command Center", icon: faGaugeHigh },
-      { id: "enquiries", label: "Enquiries & CRM", icon: faCommentDots, badge: Number(stats?.pendingEnquiries) || 0 },
-      { id: "bookings", label: "Bookings & Ops", icon: faBriefcase, badge: Number(stats?.unpaidBookings) || 0 },
-      { id: "packages", label: "Packages", icon: faBox },
-      { id: "catalog", label: "Planner Catalog", icon: faHotel },
-      { id: "pages", label: "Pages & SEO", icon: faLayerGroup },
-      { id: "layout", label: "Header & Footer", icon: faWindowMaximize },
-      { id: "destinations", label: "Destinations", icon: faGlobe },
-      { id: "cms", label: "Blogs & FAQs", icon: faFileLines },
-      { id: "reviews", label: "Reviews & Stories", icon: faStar },
-      { id: "users", label: "Users & Agents", icon: faUsers },
-      { id: "settings", label: "Settings & Cache", icon: faGear },
+      {
+        label: "Overview",
+        items: [{ id: "dashboard", label: "Command Center", icon: faGaugeHigh }],
+      },
+      {
+        label: "Sales & Operations",
+        items: [
+          {
+            id: "enquiries",
+            label: "Enquiries & CRM",
+            icon: faCommentDots,
+            badge: Number(stats?.pendingEnquiries) || 0,
+          },
+          {
+            id: "bookings",
+            label: "Bookings & Ops",
+            icon: faBriefcase,
+            badge: Number(stats?.unpaidBookings) || 0,
+          },
+        ],
+      },
+      {
+        label: "Catalog & Inventory",
+        items: [
+          { id: "destinations", label: "Destinations", icon: faGlobe },
+          { id: "packages", label: "Packages", icon: faBox },
+          { id: "catalog", label: "Planner Catalog", icon: faHotel },
+        ],
+      },
+      {
+        label: "Website & Content",
+        items: [
+          { id: "pages", label: "Pages & SEO", icon: faLayerGroup },
+          { id: "layout", label: "Header & Footer", icon: faWindowMaximize },
+          { id: "media", label: "Media Library", icon: faImages },
+          { id: "cms", label: "Blogs & FAQs", icon: faFileLines },
+          { id: "reviews", label: "Reviews & Stories", icon: faStar },
+        ],
+      },
+      {
+        label: "Administration",
+        items: [
+          { id: "users", label: "Users & Agents", icon: faUsers },
+          { id: "settings", label: "Settings & Cache", icon: faGear },
+        ],
+      },
     ],
     [stats?.pendingEnquiries, stats?.unpaidBookings]
   );
+
+  const navItems = useMemo(() => navGroups.flatMap((g) => g.items), [navGroups]);
 
   const totalPipeline = useMemo(
     () =>
@@ -602,35 +861,42 @@ export default function AdminPage() {
         </button>
       </div>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto p-3.5 text-sm font-medium">
-        {navItems.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => {
-              setSection(item.id);
-              setMobileNavOpen(false);
-            }}
-            className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left transition ${
-              section === item.id
-                ? "bg-primary text-white shadow-pill"
-                : "text-white/70 hover:bg-white/5 hover:text-white"
-            }`}
-          >
-            <span className="flex items-center gap-3">
-              <FontAwesomeIcon icon={item.icon} className="h-4 w-4" aria-hidden="true" />
-              {item.label}
-            </span>
-            {(item.badge ?? 0) > 0 && (
-              <span
-                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                  section === item.id ? "bg-white/25 text-white" : "bg-primary text-white"
+      <nav className="flex-1 space-y-4 overflow-y-auto p-3.5 text-sm font-medium" aria-label="Admin navigation">
+        {navGroups.map((group) => (
+          <div key={group.label} className="space-y-1">
+            <p className="px-3.5 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-white/40">
+              {group.label}
+            </p>
+            {group.items.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setSection(item.id);
+                  setMobileNavOpen(false);
+                }}
+                className={`flex min-h-[40px] w-full items-center justify-between rounded-xl px-3.5 py-2 text-left transition ${
+                  section === item.id
+                    ? "bg-primary text-white shadow-pill"
+                    : "text-white/75 hover:bg-white/5 hover:text-white"
                 }`}
               >
-                {item.badge}
-              </span>
-            )}
-          </button>
+                <span className="flex items-center gap-3">
+                  <FontAwesomeIcon icon={item.icon} className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{item.label}</span>
+                </span>
+                {(item.badge ?? 0) > 0 && (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      section === item.id ? "bg-white/25 text-white" : "bg-primary text-white"
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
         ))}
       </nav>
 
@@ -645,6 +911,20 @@ export default function AdminPage() {
       </div>
     </>
   );
+
+  // Wait for /api/auth/me before showing Login Gate (prevents flash on reload)
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#f3f5fa] p-6">
+        <div className="card-vt w-full max-w-md">
+          <TravelLoader
+            label="Restoring Admin Session..."
+            sublabel="Opening the exact workspace where you left off"
+          />
+        </div>
+      </div>
+    );
+  }
 
   // Branded P0 Admin Login Gate
   if (!isAuthorizedAdmin) {
@@ -719,8 +999,16 @@ export default function AdminPage() {
                 value={globalSearch}
                 onChange={(e) => setGlobalSearch(e.target.value)}
                 placeholder="Search client, ref ID, package..."
-                className="w-64 rounded-full border border-[#e3e6ee] bg-[#f8f9fc] py-2 pl-9 pr-4 text-xs outline-none focus:border-primary focus:bg-white md:w-80"
+                className="w-56 rounded-full border border-[#e3e6ee] bg-[#f8f9fc] py-2 pl-9 pr-14 text-xs outline-none focus:border-primary focus:bg-white md:w-72"
               />
+              <button
+                type="button"
+                onClick={() => setPaletteOpen(true)}
+                aria-label="Open command palette"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full border border-[#e3e6ee] bg-white px-2 py-0.5 text-[10px] font-bold text-muted hover:border-primary hover:text-primary"
+              >
+                Ctrl+K
+              </button>
             </div>
           </div>
 
@@ -832,6 +1120,9 @@ export default function AdminPage() {
                   }
                   onSelectEnquiry={(item) => setSelectedEnq(item)}
                   onQuickMoveStage={handleQuickMoveStage}
+                  onCreateNew={() => setQuickCreateKind("enquiry")}
+                  onBulkUpdate={(ids, patch) => handleBulkUpdate("enquiries", ids, patch)}
+                  onDelete={user?.role === "admin" ? handleDeleteEnquiry : undefined}
                 />
               )}
 
@@ -865,126 +1156,53 @@ export default function AdminPage() {
                     )
                   }
                   onSelectBooking={(b) => setSelectedBk(b)}
+                  onCreateNew={() => setQuickCreateKind("booking")}
+                  onBulkUpdate={(ids, patch) => handleBulkUpdate("bookings", ids, patch)}
+                  onDelete={user?.role === "admin" ? handleDeleteBooking : undefined}
                 />
               )}
 
               {/* ========== PACKAGES ========== */}
               {section === "packages" && (
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h1 className="text-2xl font-extrabold text-navy">Packages Catalog</h1>
-                      <p className="text-xs text-muted">{filteredPackages.length} holiday packages in MongoDB Atlas</p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {renderExportButtons(
-                        "pkg-xlsx",
-                        "pkg-pdf",
-                        () =>
-                          exportToExcel({
-                            fileName: "packages",
-                            sheetName: "Packages",
-                            columns: packageColumns,
-                            rows: filteredPackages,
-                          }),
-                        () =>
-                          exportToPdf({
-                            title: "Holiday Packages Catalog",
-                            fileName: "packages",
-                            columns: packageColumns,
-                            rows: filteredPackages,
-                          })
-                      )}
-                      <button type="button" onClick={() => (newPkgOpen ? setNewPkgOpen(false) : openCreatePackage())} className="btn-primary text-xs">
-                        <FontAwesomeIcon icon={faPlus} className="h-3.5 w-3.5" aria-hidden="true" />
-                        {newPkgOpen ? "Close Editor" : "Add Package"}
-                      </button>
-                    </div>
-                  </div>
-
-                  {newPkgOpen && (
-                    <PackageEditorForm
-                      key={pkgEditorKey}
-                      initialDraft={editingPkgDraft}
-                      mode={editingPkgMode}
-                      saving={savingPkg}
-                      onSave={handleSavePackage}
-                      onCancel={() => setNewPkgOpen(false)}
-                    />
+                <PackagesPanel
+                  packages={filteredPackages}
+                  currency={currency}
+                  editorOpen={newPkgOpen}
+                  editorKey={pkgEditorKey}
+                  editorMode={editingPkgMode}
+                  editorDraft={editingPkgDraft}
+                  saving={savingPkg}
+                  exportControls={renderExportButtons(
+                    "pkg-xlsx",
+                    "pkg-pdf",
+                    () =>
+                      exportToExcel({
+                        fileName: "packages",
+                        sheetName: "Packages",
+                        columns: packageColumns,
+                        rows: filteredPackages,
+                      }),
+                    () =>
+                      exportToPdf({
+                        title: "Holiday Packages Catalog",
+                        fileName: "packages",
+                        columns: packageColumns,
+                        rows: filteredPackages,
+                      })
                   )}
-
-                  <div className="card-vt overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="border-b bg-[#f8f9fc] text-[11px] uppercase text-muted">
-                        <tr>
-                          <th className="px-5 py-3">Package</th>
-                          <th className="px-5 py-3">Destination</th>
-                          <th className="px-5 py-3">Duration</th>
-                          <th className="px-5 py-3">Rating</th>
-                          <th className="px-5 py-3">Price</th>
-                          <th className="px-5 py-3 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#f0f2f7]">
-                        {filteredPackages.map((p) => (
-                          <tr key={p.slug} className="hover:bg-peach/15">
-                            <td className="px-5 py-3">
-                              <div className="flex items-center gap-3">
-                                <img src={p.coverImage || "/images/figma/raw_20.png"} alt={p.title} className="h-11 w-14 shrink-0 rounded-lg object-cover" />
-                                <div className="min-w-0">
-                                  <p className="truncate font-bold text-navy">{p.title}</p>
-                                  <p className="text-[11px] capitalize text-muted">{p.packageType || "customizable"}</p>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="px-5 py-3 text-gray-700">{p.destinationName}</td>
-                            <td className="px-5 py-3 text-gray-700">{p.nights}N/{p.days}D</td>
-                            <td className="px-5 py-3">
-                              <span className="inline-flex items-center gap-1 rounded bg-navy px-2 py-0.5 font-bold text-white">
-                                <FontAwesomeIcon icon={faStar} className="h-2.5 w-2.5 text-[#f5b400]" aria-hidden="true" />
-                                {p.ratingAvg ?? 4.5}
-                              </span>
-                            </td>
-                            <td className="px-5 py-3 font-extrabold text-primary">{formatPrice(Number(p.basePricePerPerson) || 0, currency)}</td>
-                            <td className="px-5 py-3 text-right whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => openEditPackage(p)}
-                                className="mr-3 inline-flex items-center gap-1 font-semibold text-primary hover:underline"
-                              >
-                                <FontAwesomeIcon icon={faPenToSquare} className="h-3 w-3" aria-hidden="true" /> Edit
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDuplicatePackage(p)}
-                                title="Duplicate as Draft"
-                                className="mr-3 inline-flex items-center gap-1 font-semibold text-gray-600 hover:text-navy"
-                              >
-                                <FontAwesomeIcon icon={faCopy} className="h-3 w-3" aria-hidden="true" /> Copy
-                              </button>
-                              <Link href={`/packages/${p.slug}`} className="mr-3 inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline">
-                                <FontAwesomeIcon icon={faEye} className="h-3 w-3" aria-hidden="true" /> View
-                              </Link>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setConfirmDelete({
-                                    label: `package "${p.title}"`,
-                                    onConfirm: () => handleDeletePackage(p.slug),
-                                  })
-                                }
-                                aria-label={`Delete ${p.title}`}
-                                className="text-red-500 hover:text-red-700"
-                              >
-                                <FontAwesomeIcon icon={faTrash} className="h-3.5 w-3.5" aria-hidden="true" />
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+                  onToggleCreate={() => (newPkgOpen ? closePackageEditor() : openCreatePackage())}
+                  onSave={handleSavePackage}
+                  onCancel={closePackageEditor}
+                  onEdit={openEditPackage}
+                  onDuplicate={handleDuplicatePackage}
+                  onDelete={(p) =>
+                    setConfirmDelete({
+                      label: `package "${p.title}"`,
+                      onConfirm: () => handleDeletePackage(p.slug),
+                    })
+                  }
+                  onBulkUpdate={(ids, patch) => handleBulkUpdate("packages", ids, patch)}
+                />
               )}
 
               {/* ========== PLANNER CATALOG (HOTELS, ACTIVITIES, TRANSFERS) ========== */}
@@ -1049,6 +1267,14 @@ export default function AdminPage() {
                 />
               )}
 
+              {/* ========== MEDIA LIBRARY ========== */}
+              {section === "media" && (
+                <MediaLibraryPanel
+                  showToast={showToast}
+                  onRequestDelete={({ label, onConfirm }) => setConfirmDelete({ label, onConfirm })}
+                />
+              )}
+
               {/* ========== REVIEWS & TESTIMONIALS ========== */}
               {section === "reviews" && (
                 <ReviewsPanel
@@ -1059,69 +1285,32 @@ export default function AdminPage() {
 
               {/* ========== USERS & AGENTS ========== */}
               {section === "users" && (
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h1 className="text-2xl font-extrabold text-navy">Users &amp; Travel Agents ({users.length})</h1>
-                    {renderExportButtons(
-                      "usr-xlsx",
-                      "usr-pdf",
-                      () =>
-                        exportToExcel({
-                          fileName: "users",
-                          sheetName: "Users",
-                          columns: userColumns,
-                          rows: users,
-                        }),
-                      () =>
-                        exportToPdf({
-                          title: "Users & Travel Agents Directory",
-                          fileName: "users",
-                          columns: userColumns,
-                          rows: users,
-                          orientation: "portrait",
-                        })
-                    )}
-                  </div>
-                  <div className="card-vt overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="border-b bg-[#f8f9fc] text-[11px] uppercase text-muted">
-                        <tr>
-                          <th className="px-5 py-3">Name</th>
-                          <th className="px-5 py-3">Email</th>
-                          <th className="px-5 py-3">Phone</th>
-                          <th className="px-5 py-3">Role</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#f0f2f7]">
-                        {users.map((u) => (
-                          <tr key={u._id || u.email}>
-                            <td className="px-5 py-3.5 font-bold text-navy">{u.name}</td>
-                            <td className="px-5 py-3.5 text-gray-600">{u.email}</td>
-                            <td className="px-5 py-3.5 text-gray-600">{u.phone || "—"}</td>
-                            <td className="px-5 py-3.5">
-                              {u._id && user?.role === "admin" ? (
-                                <select
-                                  aria-label={`Role for ${u.name}`}
-                                  value={u.role}
-                                  onChange={(e) => handleUpdateUserRole(u._id, e.target.value)}
-                                  className="rounded-full border border-[#e3e6ee] bg-white px-3 py-1 text-[11px] font-bold uppercase text-navy"
-                                >
-                                  <option value="customer">Customer</option>
-                                  <option value="agent">Agent</option>
-                                  <option value="admin">Admin</option>
-                                </select>
-                              ) : (
-                                <span className={`rounded-full px-2.5 py-0.5 font-bold uppercase ${u.role === "admin" ? "bg-navy text-white" : u.role === "agent" ? "bg-peach text-primary" : "bg-gray-100 text-gray-700"}`}>
-                                  {u.role}
-                                </span>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+                <UsersPanel
+                  users={users}
+                  currentUserId={user?.id}
+                  isAdmin={user?.role === "admin"}
+                  exportControls={renderExportButtons(
+                    "usr-xlsx",
+                    "usr-pdf",
+                    () =>
+                      exportToExcel({
+                        fileName: "users",
+                        sheetName: "Users",
+                        columns: userColumns,
+                        rows: users,
+                      }),
+                    () =>
+                      exportToPdf({
+                        title: "Users & Travel Agents Directory",
+                        fileName: "users",
+                        columns: userColumns,
+                        rows: users,
+                        orientation: "portrait",
+                      })
+                  )}
+                  onUpdateRole={handleUpdateUserRole}
+                  onDeleteUser={handleDeleteUser}
+                />
               )}
 
               {/* ========== SETTINGS, DYNAMIC PRICING & CACHE ========== */}
@@ -1134,15 +1323,22 @@ export default function AdminPage() {
 
                   {/* Brand Settings */}
                   <div className="card-vt space-y-4 p-6">
-                    <h2 className="text-base font-bold text-navy">Brand &amp; Contact</h2>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-base font-bold text-navy">Brand, Contact &amp; Billing Details</h2>
+                      {settingsDirty && (
+                        <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold text-amber-700">
+                          Unsaved changes
+                        </span>
+                      )}
+                    </div>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div>
                         <label htmlFor="set-brand" className="mb-1 block text-xs font-bold text-navy">Brand Name</label>
-                        <input id="set-brand" value={brandSettings.brandName} onChange={(e) => setBrandSettings({ ...brandSettings, brandName: e.target.value })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
+                        <input id="set-brand" value={brandSettings.brandName} onChange={(e) => { setBrandSettings({ ...brandSettings, brandName: e.target.value }); setSettingsDirty(true); }} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
                       </div>
                       <div>
                         <label htmlFor="set-currency" className="mb-1 block text-xs font-bold text-navy">Base Currency</label>
-                        <select id="set-currency" value={brandSettings.baseCurrency} onChange={(e) => setBrandSettings({ ...brandSettings, baseCurrency: e.target.value })} className="w-full rounded-xl border border-[#e3e6ee] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-primary">
+                        <select id="set-currency" value={brandSettings.baseCurrency} onChange={(e) => { setBrandSettings({ ...brandSettings, baseCurrency: e.target.value }); setSettingsDirty(true); }} className="w-full rounded-xl border border-[#e3e6ee] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-primary">
                           <option value="INR">INR (₹)</option>
                           <option value="USD">USD ($)</option>
                           <option value="AED">AED</option>
@@ -1152,11 +1348,27 @@ export default function AdminPage() {
                       </div>
                       <div>
                         <label htmlFor="set-email" className="mb-1 block text-xs font-bold text-navy">Support Email</label>
-                        <input id="set-email" value={brandSettings.contactEmail} onChange={(e) => setBrandSettings({ ...brandSettings, contactEmail: e.target.value })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
+                        <input id="set-email" value={brandSettings.contactEmail} onChange={(e) => { setBrandSettings({ ...brandSettings, contactEmail: e.target.value }); setSettingsDirty(true); }} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
                       </div>
                       <div>
                         <label htmlFor="set-phone" className="mb-1 block text-xs font-bold text-navy">Support Phone</label>
-                        <input id="set-phone" value={brandSettings.contactPhone} onChange={(e) => setBrandSettings({ ...brandSettings, contactPhone: e.target.value })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
+                        <input id="set-phone" value={brandSettings.contactPhone} onChange={(e) => { setBrandSettings({ ...brandSettings, contactPhone: e.target.value }); setSettingsDirty(true); }} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
+                      </div>
+                      <div>
+                        <label htmlFor="set-whatsapp" className="mb-1 block text-xs font-bold text-navy">WhatsApp Number</label>
+                        <input id="set-whatsapp" placeholder="+91 98765 43210" value={brandSettings.whatsappNumber} onChange={(e) => { setBrandSettings({ ...brandSettings, whatsappNumber: e.target.value }); setSettingsDirty(true); }} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
+                      </div>
+                      <div>
+                        <label htmlFor="set-siteurl" className="mb-1 block text-xs font-bold text-navy">Canonical Site URL</label>
+                        <input id="set-siteurl" placeholder="https://nimotravels.com" value={brandSettings.siteUrl} onChange={(e) => { setBrandSettings({ ...brandSettings, siteUrl: e.target.value }); setSettingsDirty(true); }} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
+                      </div>
+                      <div>
+                        <label htmlFor="set-gst" className="mb-1 block text-xs font-bold text-navy">GST / Tax ID (for Vouchers)</label>
+                        <input id="set-gst" placeholder="07AAAAA0000A1Z5" value={brandSettings.gstNumber} onChange={(e) => { setBrandSettings({ ...brandSettings, gstNumber: e.target.value }); setSettingsDirty(true); }} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
+                      </div>
+                      <div>
+                        <label htmlFor="set-invfooter" className="mb-1 block text-xs font-bold text-navy">Voucher / Invoice Footer Note</label>
+                        <input id="set-invfooter" placeholder="Subject to New Delhi jurisdiction." value={brandSettings.invoiceFooter} onChange={(e) => { setBrandSettings({ ...brandSettings, invoiceFooter: e.target.value }); setSettingsDirty(true); }} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
                       </div>
                     </div>
                   </div>
@@ -1794,35 +2006,45 @@ export default function AdminPage() {
           </div>
         </div>
       )}
+      {/* Manual Walk-in / Phone Booking & Enquiry Modal */}
+      {quickCreateKind && (
+        <QuickCreateModal
+          kind={quickCreateKind}
+          defaultAgentName={user?.name || ""}
+          onClose={() => setQuickCreateKind(null)}
+          onCreated={() => loadAll(true)}
+          showToast={showToast}
+        />
+      )}
+
+      {/* Ctrl+K Global Command Palette */}
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        navItems={navItems}
+        packages={packages}
+        bookings={bookings}
+        enquiries={enquiries}
+        destinations={destinations}
+        blogs={blogs}
+        users={users}
+        onNavigate={(next) => setSection(next)}
+        onEditPackage={(pkg) => openEditPackage(pkg)}
+        onSelectBooking={(b) => setSelectedBk({ ...b })}
+        onSelectEnquiry={(e) => setSelectedEnq({ ...e })}
+      />
+
       {/* P0 Safety: Delete Confirmation Modal */}
       {confirmDelete && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4" onClick={() => setConfirmDelete(null)}>
-          <div className="w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600">
-              <FontAwesomeIcon icon={faTriangleExclamation} className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <h3 className="mt-3 text-lg font-extrabold text-navy">Confirm Delete</h3>
-            <p className="mt-1.5 text-xs text-gray-600">
-              Are you sure you want to permanently delete <strong>{confirmDelete.label}</strong>? This action cannot be undone.
-            </p>
-            <div className="mt-5 flex gap-2.5">
-              <button type="button" onClick={() => setConfirmDelete(null)} className="btn-outline flex-1 text-xs">
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const fn = confirmDelete.onConfirm;
-                  setConfirmDelete(null);
-                  await fn();
-                }}
-                className="flex-1 rounded-full bg-red-600 py-2.5 text-xs font-bold text-white hover:bg-red-700"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmDeleteModal
+          label={confirmDelete.label}
+          onCancel={() => setConfirmDelete(null)}
+          onConfirm={async () => {
+            const fn = confirmDelete.onConfirm;
+            setConfirmDelete(null);
+            await fn();
+          }}
+        />
       )}
     </div>
   );

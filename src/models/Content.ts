@@ -116,6 +116,10 @@ export interface ISetting extends Document {
   tagline: string;
   contactEmail: string;
   contactPhone: string;
+  whatsappNumber?: string;
+  siteUrl?: string;
+  gstNumber?: string;
+  invoiceFooter?: string;
   address: string;
   baseCurrency: string;
   googleRating: string;
@@ -153,6 +157,10 @@ const SettingSchema = new Schema<ISetting>(
     tagline: { type: String, default: "Discover the World, Effortlessly!" },
     contactEmail: { type: String, default: "info@nimotravels.com" },
     contactPhone: { type: String, default: "+91 12345 78901" },
+    whatsappNumber: { type: String, default: "" },
+    siteUrl: { type: String, default: "" },
+    gstNumber: { type: String, default: "" },
+    invoiceFooter: { type: String, default: "" },
     address: { type: String, default: "New Delhi, India" },
     baseCurrency: { type: String, default: "INR" },
     googleRating: { type: String, default: "4.7/5.0" },

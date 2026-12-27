@@ -188,8 +188,10 @@ export function TrendingCarousel({
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
               <div className="absolute inset-x-0 bottom-0 p-4 text-center text-white">
-                <p className="truncate text-lg font-bold tracking-wide">{d.name}</p>
-                <p className="mt-0.5 text-[11px] text-white/80">{d.tours}</p>
+                <p className="font-display truncate text-[21px] font-bold italic leading-tight tracking-wide drop-shadow">
+                  {d.name}
+                </p>
+                <p className="mt-0.5 text-[11px] font-medium text-white/85">{d.tours}</p>
               </div>
             </Link>
           ))}

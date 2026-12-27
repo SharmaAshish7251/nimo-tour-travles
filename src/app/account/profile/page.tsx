@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -10,23 +10,63 @@ import {
   faUsers,
   faGear,
   faPlus,
+  faSpinner,
 } from "@fortawesome/free-solid-svg-icons";
 import { useApp } from "@/components/AppProvider";
 import type { CurrencyCode } from "@/lib/utils";
 
 export default function MyProfilePage() {
-  const { user, currency, setCurrency, showToast } = useApp();
+  const { user, setUser, currency, setCurrency, openAuthModal, showToast } = useApp();
   const [activeTab, setActiveTab] = useState<"info" | "travellers" | "preferences">("info");
   const [name, setName] = useState(user?.name || "Ajay Khanna");
   const [email, setEmail] = useState(user?.email || "ajay.khanna@nimotravels.com");
   const [phone, setPhone] = useState("+91 98765 43210");
   const [location, setLocation] = useState("New Delhi, India");
+  const [avatarUrl, setAvatarUrl] = useState(user?.avatar || "/images/figma/raw_13.jpeg");
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [travellers, setTravellers] = useState([
     { fullName: "Ajay Khanna", type: "Adult", passport: "N8472910" },
     { fullName: "Meera Khanna", type: "Adult", passport: "N8472911" },
   ]);
   const [newName, setNewName] = useState("");
   const [newPassport, setNewPassport] = useState("");
+
+  useEffect(() => {
+    if (user?.name) setName(user.name);
+    if (user?.email) setEmail(user.email);
+    if (user?.avatar) setAvatarUrl(user.avatar);
+  }, [user]);
+
+  const handleAvatarUpload = async (file: File) => {
+    if (!user) {
+      openAuthModal("login");
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      showToast("Profile photo must be smaller than 2 MB.", "error");
+      return;
+    }
+    setUploadingAvatar(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/account/avatar", { method: "POST", body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 401) openAuthModal("login");
+        showToast(data?.error || "Could not upload profile photo.", "error");
+        return;
+      }
+      if (data?.avatar) setAvatarUrl(String(data.avatar));
+      if (data?.user) setUser(data.user);
+      showToast("Profile photo updated!");
+    } catch {
+      showToast("Network error uploading photo.", "error");
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
 
   const addTraveller = (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,22 +102,45 @@ export default function MyProfilePage() {
         </div>
       </div>
 
-      <div className="container-vt -mt-14">
+      <div className="container-vt relative z-10 -mt-14">
         {/* Floating Profile Summary Card (matches exact Figma 3513:1835 top card) */}
         <div className="card-vt flex flex-col items-center gap-4 p-6 text-center sm:flex-row sm:items-end sm:p-8 sm:text-left">
-          <div className="relative">
+          <div className="relative shrink-0">
             <img
-              src={user?.avatar || "/images/figma/raw_13.jpeg"}
+              src={avatarUrl || user?.avatar || "/images/figma/raw_13.jpeg"}
               alt={name}
               className="h-24 w-24 rounded-full object-cover ring-4 ring-white shadow-md"
             />
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void handleAvatarUpload(file);
+                e.target.value = "";
+              }}
+            />
             <button
               type="button"
-              onClick={() => showToast("Avatar upload ready after connecting storage!")}
-              aria-label="Edit profile photo"
-              className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-primary text-white shadow"
+              disabled={uploadingAvatar}
+              onClick={() => {
+                if (!user) {
+                  openAuthModal("login");
+                  return;
+                }
+                avatarInputRef.current?.click();
+              }}
+              aria-label="Upload profile photo"
+              title="Upload JPG, PNG, or WebP (max 2 MB)"
+              className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-primary text-white shadow transition hover:bg-primary-hover disabled:opacity-60"
             >
-              <FontAwesomeIcon icon={faPenToSquare} className="h-3.5 w-3.5" aria-hidden="true" />
+              <FontAwesomeIcon
+                icon={uploadingAvatar ? faSpinner : faPenToSquare}
+                className={`h-3.5 w-3.5 ${uploadingAvatar ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
             </button>
           </div>
           <div className="min-w-0 flex-1">

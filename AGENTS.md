@@ -51,3 +51,10 @@ This file defines mandatory rules for all AI agents and contributors working on 
 - **All created plans MUST be saved inside `/plans/`** (`d:\Dev AI\3D Websites\Tour & Travles\plans\`).
 - Use clear, kebab-case markdown filenames (e.g., `plans/figma-parity-plan.md`, `plans/feature-name-plan.md`).
 - Whenever a plan is updated or expanded, update the file inside `/plans/` directly instead of scattering plan files in the repo root or temp directories.
+
+---
+
+## 6. Git Commit Message Style (MANDATORY)
+
+- **Do NOT use commit prefixes** such as `feat:`, `fix:`, `add:`, `chore:`, `refactor:`, `style:`, `docs:`, etc. (including `add` / `feat` without colons).
+- Write clear, direct, plain-language commit messages describing the change directly (e.g., `Media library manager with delete and usage counts`, `Grouped admin sidebar navigation`, `Security headers and booking price validation`).

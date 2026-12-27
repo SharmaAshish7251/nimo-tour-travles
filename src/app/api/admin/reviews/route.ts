@@ -4,6 +4,7 @@ import { requireAdminSession } from "@/lib/adminAuth";
 import { Review, Testimonial } from "@/models";
 import { CACHE_TAGS, revalidateCacheTags } from "@/lib/cache";
 import { logAdminAction } from "@/lib/audit";
+import { isValidObjectId } from "@/lib/validators";
 
 export async function GET() {
   const auth = await requireAdminSession(false);
@@ -67,7 +68,7 @@ export async function PATCH(req: Request) {
     const body = (await req.json().catch(() => null)) ?? {};
     const kind = String(body?.kind ?? "review");
     const id = String(body?.id ?? body?._id ?? "").trim();
-    if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
+    if (!isValidObjectId(id)) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
 
     await connectDB();
     if (kind === "review") {
@@ -109,7 +110,7 @@ export async function DELETE(req: Request) {
     const { searchParams } = new URL(req.url);
     const kind = String(searchParams.get("kind") ?? "review");
     const id = searchParams.get("id");
-    if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
+    if (!isValidObjectId(id)) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
 
     await connectDB();
     if (kind === "review") {

@@ -12,10 +12,16 @@ export interface SessionUser {
 }
 
 const COOKIE_NAME = "vt_session";
-const getSecret = () =>
-  new TextEncoder().encode(
-    process.env.JWT_SECRET || "nimo-travels-dev-secret-change-in-production-2025"
-  );
+const getSecret = () => {
+  const envSecret = process.env.JWT_SECRET?.trim();
+  if (envSecret && envSecret.length >= 16) {
+    return new TextEncoder().encode(envSecret);
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("JWT_SECRET environment variable must be set (min 16 chars) in production.");
+  }
+  return new TextEncoder().encode("nimo-travels-dev-only-secret-local-2025");
+};
 
 export async function createSessionToken(user: SessionUser): Promise<string> {
   return new SignJWT({ ...user })

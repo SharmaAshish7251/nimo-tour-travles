@@ -10,6 +10,8 @@ import {
   faChevronLeft,
   faChevronRight,
   faRotateLeft,
+  faPlus,
+  faTrash,
 } from "@fortawesome/free-solid-svg-icons";
 import { formatPrice, type CurrencyCode } from "@/lib/utils";
 import { ENQUIRY_STATUS_STYLE, KANBAN_STAGES, extractDateKey } from "./adminTypes";
@@ -23,6 +25,9 @@ interface Props {
   exportControls: (rows: any[]) => ReactNode;
   onSelectEnquiry: (item: any) => void;
   onQuickMoveStage: (id: string, nextStatus: string) => Promise<void>;
+  onCreateNew?: () => void;
+  onBulkUpdate?: (ids: string[], patch: { status?: string; assignedAgentName?: string }) => Promise<void>;
+  onDelete?: (item: any) => void;
 }
 
 const PAGE_SIZE = 10;
@@ -36,8 +41,33 @@ export function EnquiriesPanel({
   exportControls,
   onSelectEnquiry,
   onQuickMoveStage,
+  onCreateNew,
+  onBulkUpdate,
+  onDelete,
 }: Props) {
-  const [enqView, setEnqView] = useState<"table" | "kanban">("table");
+  const [enqView, setEnqViewState] = useState<"table" | "kanban">("table");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkStatus, setBulkStatus] = useState("quoted");
+  const [bulkBusy, setBulkBusy] = useState(false);
+
+  const setEnqView = (next: "table" | "kanban") => {
+    setEnqViewState(next);
+    try {
+      window.localStorage.setItem("nimo_enq_view", next);
+      const url = new URL(window.location.href);
+      url.searchParams.set("view", next);
+      window.history.replaceState({}, "", url.toString());
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const fromUrl = new URLSearchParams(window.location.search).get("view");
+      const saved = fromUrl || window.localStorage.getItem("nimo_enq_view");
+      if (saved === "table" || saved === "kanban") setEnqViewState(saved);
+    } catch {}
+  }, []);
   const [agentFilter, setAgentFilter] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -108,6 +138,12 @@ export function EnquiriesPanel({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {onCreateNew && (
+            <button type="button" onClick={onCreateNew} className="btn-primary min-h-[38px] text-xs">
+              <FontAwesomeIcon icon={faPlus} className="h-3 w-3" aria-hidden="true" />
+              New Enquiry
+            </button>
+          )}
           {exportControls(filtered)}
           <button
             type="button"
@@ -192,62 +228,150 @@ export function EnquiriesPanel({
         </div>
       </div>
 
+      {selectedIds.length > 0 && onBulkUpdate && (
+        <div className="card-vt flex flex-wrap items-center justify-between gap-2 border border-primary/30 bg-peach/60 px-4 py-2.5 text-xs">
+          <p className="font-bold text-navy">{selectedIds.length} enquiry(s) selected</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={bulkStatus}
+              onChange={(e) => setBulkStatus(e.target.value)}
+              aria-label="Bulk enquiry status"
+              className="rounded-lg border border-[#e3e6ee] bg-white px-2.5 py-1.5 text-xs font-semibold text-navy"
+            >
+              <option value="pending">Set: Pending</option>
+              <option value="quoted">Set: Quoted</option>
+              <option value="approved">Set: Approved</option>
+              <option value="closed">Set: Closed</option>
+            </select>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={async () => {
+                setBulkBusy(true);
+                try {
+                  await onBulkUpdate(selectedIds, { status: bulkStatus });
+                  setSelectedIds([]);
+                } finally {
+                  setBulkBusy(false);
+                }
+              }}
+              className="btn-primary min-h-[32px] px-3 text-[11px] disabled:opacity-50"
+            >
+              Apply
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              className="rounded-lg border border-[#e3e6ee] bg-white px-2.5 py-1.5 text-[11px] font-bold text-navy"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
+
       {enqView === "table" ? (
         <div className="card-vt overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b bg-[#f8f9fc] text-[11px] uppercase text-muted">
                 <tr>
-                  <th className="px-5 py-3">Ref</th>
-                  <th className="px-5 py-3">Customer</th>
-                  <th className="px-5 py-3">Trip / Enquiry</th>
-                  <th className="px-5 py-3">Quote</th>
-                  <th className="px-5 py-3">Agent</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Action</th>
+                  <th className="w-10 px-4 py-3">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all visible enquiries"
+                      checked={paginated.length > 0 && paginated.every((e) => selectedIds.includes(String(e._id)))}
+                      onChange={(ev) => {
+                        const pageIds = paginated.map((e) => String(e._id)).filter(Boolean);
+                        setSelectedIds((prev) =>
+                          ev.target.checked
+                            ? Array.from(new Set([...prev, ...pageIds]))
+                            : prev.filter((id) => !pageIds.includes(id))
+                        );
+                      }}
+                      className="accent-primary"
+                    />
+                  </th>
+                  <th className="px-4 py-3">Ref</th>
+                  <th className="px-4 py-3">Customer</th>
+                  <th className="px-4 py-3">Trip / Enquiry</th>
+                  <th className="px-4 py-3">Quote</th>
+                  <th className="px-4 py-3">Agent</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#f0f2f7]">
-                {paginated.map((e) => (
+                {paginated.map((e) => {
+                  const id = String(e._id || "");
+                  return (
                   <tr
-                    key={e._id || e.referenceCode}
+                    key={id || e.referenceCode}
                     onClick={() => onSelectEnquiry({ ...e })}
                     className="cursor-pointer transition hover:bg-peach/20"
                   >
-                    <td className="px-5 py-3.5 font-mono font-bold text-primary underline decoration-primary/40 underline-offset-2">
+                    <td className="px-4 py-3.5" onClick={(ev) => ev.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${e.referenceCode}`}
+                        checked={selectedIds.includes(id)}
+                        onChange={(ev) => {
+                          setSelectedIds((prev) =>
+                            ev.target.checked ? [...prev, id] : prev.filter((x) => x !== id)
+                          );
+                        }}
+                        className="accent-primary"
+                      />
+                    </td>
+                    <td className="px-4 py-3.5 font-mono font-bold text-primary underline decoration-primary/40 underline-offset-2">
                       {e.referenceCode}
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3.5">
                       <p className="font-bold text-navy">{e.customerName}</p>
                       <p className="text-[11px] text-muted">{e.customerEmail}</p>
                     </td>
-                    <td className="px-5 py-3.5 text-gray-700">{e.title}</td>
-                    <td className="px-5 py-3.5 font-bold text-navy">
+                    <td className="px-4 py-3.5 text-gray-700">{e.title}</td>
+                    <td className="px-4 py-3.5 font-bold text-navy">
                       {formatPrice(Number(e.quotedPriceBase) || 0, currency)}
                     </td>
-                    <td className="px-5 py-3.5 text-gray-600">{e.assignedAgentName || "Unassigned"}</td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3.5 text-gray-600">{e.assignedAgentName || "Unassigned"}</td>
+                    <td className="px-4 py-3.5">
                       <span className={`rounded-full border px-2.5 py-0.5 font-bold capitalize ${ENQUIRY_STATUS_STYLE[e.status] || ENQUIRY_STATUS_STYLE.pending}`}>
                         {e.status}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <button
-                        type="button"
-                        onClick={(ev) => {
-                          ev.stopPropagation();
-                          onSelectEnquiry({ ...e });
-                        }}
-                        className="rounded-full bg-navy px-3.5 py-1.5 text-[11px] font-bold text-white hover:bg-primary"
-                      >
-                        Manage
-                      </button>
+                    <td className="px-4 py-3.5 text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            onSelectEnquiry({ ...e });
+                          }}
+                          className="rounded-full bg-navy px-3.5 py-1.5 text-[11px] font-bold text-white hover:bg-primary"
+                        >
+                          Manage
+                        </button>
+                        {onDelete && (
+                          <button
+                            type="button"
+                            aria-label={`Delete enquiry ${e.referenceCode}`}
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              onDelete(e);
+                            }}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-red-200 text-red-600 hover:bg-red-50"
+                          >
+                            <FontAwesomeIcon icon={faTrash} className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
-                ))}
+                );})}
                 {paginated.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="px-5 py-10 text-center text-muted">
+                    <td colSpan={8} className="px-5 py-10 text-center text-muted">
                       No enquiries match these filters.
                     </td>
                   </tr>

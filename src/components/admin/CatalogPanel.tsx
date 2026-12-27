@@ -72,7 +72,26 @@ const DEFAULT_TRANSFER = {
 };
 
 export function CatalogPanel({ currency, showToast, onRequestDelete }: Props) {
-  const [tab, setTab] = useState<CatalogKind>("hotel");
+  const [tab, setTabState] = useState<CatalogKind>("hotel");
+
+  const setTab = (next: CatalogKind) => {
+    setTabState(next);
+    try {
+      window.localStorage.setItem("nimo_catalog_tab", next);
+      const url = new URL(window.location.href);
+      url.searchParams.set("catalog", next);
+      window.history.replaceState({}, "", url.toString());
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const fromUrl = new URLSearchParams(window.location.search).get("catalog");
+      const saved = fromUrl || window.localStorage.getItem("nimo_catalog_tab");
+      if (saved === "hotel" || saved === "activity" || saved === "transfer") setTabState(saved);
+    } catch {}
+  }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");

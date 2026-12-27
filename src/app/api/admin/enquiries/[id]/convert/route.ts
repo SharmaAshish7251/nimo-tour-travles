@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { requireAdminSession } from "@/lib/adminAuth";
+import { logAdminAction } from "@/lib/audit";
+import { escapeHtml, sendEmailNotification } from "@/lib/notifications";
+import { isValidObjectId } from "@/lib/validators";
 import { Enquiry, Booking } from "@/models";
 import { generateRef } from "@/lib/utils";
 
@@ -13,11 +16,21 @@ export async function POST(
 
   try {
     const { id } = await context.params;
+    if (!isValidObjectId(id)) {
+      return NextResponse.json({ error: "Invalid enquiry ID." }, { status: 400 });
+    }
     await connectDB();
     const enquiry = await Enquiry.findById(id);
     if (!enquiry) {
       return NextResponse.json({ error: "Enquiry not found" }, { status: 404 });
     }
+    if (enquiry.status === "converted" || enquiry.convertedBookingId) {
+      return NextResponse.json(
+        { error: "This enquiry has already been converted to a booking." },
+        { status: 409 }
+      );
+    }
+
     const booking = await Booking.create({
       referenceCode: generateRef("BK"),
       userId: enquiry.userId,
@@ -47,6 +60,19 @@ export async function POST(
     enquiry.status = "converted";
     enquiry.convertedBookingId = String(booking._id);
     await enquiry.save();
+    await logAdminAction(
+      auth.session,
+      "convert",
+      "enquiry",
+      `${enquiry.referenceCode} -> ${booking.referenceCode}`
+    );
+    if (enquiry.customerEmail) {
+      void sendEmailNotification({
+        to: String(enquiry.customerEmail),
+        subject: `Your trip is confirmed! Ref: ${booking.referenceCode}`,
+        html: `<p>Hi ${escapeHtml(enquiry.customerName)},</p><p>Your enquiry <strong>${escapeHtml(enquiry.referenceCode)}</strong> has been converted into booking <strong>${escapeHtml(booking.referenceCode)}</strong> for <strong>${escapeHtml(booking.title)}</strong>.</p><p>— NIMO-Travels Team</p>`,
+      });
+    }
     return NextResponse.json({ booking, enquiry });
   } catch (err) {
     console.error(err);

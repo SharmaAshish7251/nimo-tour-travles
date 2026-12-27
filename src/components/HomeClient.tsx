@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -16,9 +16,14 @@ import {
   faArrowRight,
   faBuilding,
   faCar,
-  faUtensils,
   faCompass,
   faQuoteLeft,
+  faQuoteRight,
+  faGlobe,
+  faUmbrellaBeach,
+  faCity,
+  faMountainSun,
+  faPlane,
 } from "@fortawesome/free-solid-svg-icons";
 import { useApp } from "@/components/AppProvider";
 import { Price } from "@/components/Price";
@@ -41,7 +46,24 @@ interface HomeProps {
   pageConfig?: PageConfigDTO;
 }
 
-const FILTER_PILLS = ["All", "Dubai", "Thailand", "Paris", "Singapore", "Turkey", "Norway"];
+const FILTER_PILLS: { label: string; icon: any }[] = [
+  { label: "All", icon: faGlobe },
+  { label: "Dubai", icon: faCity },
+  { label: "Thailand", icon: faUmbrellaBeach },
+  { label: "Paris", icon: faBuilding },
+  { label: "Singapore", icon: faCity },
+  { label: "Turkey", icon: faMountainSun },
+  { label: "Norway", icon: faCompass },
+];
+
+const FLOATING_AVATARS = [
+  { src: "/images/figma/raw_1.jpeg", pos: "left-[4%] top-[24%] h-14 w-14" },
+  { src: "/images/figma/raw_13.jpeg", pos: "left-[11%] bottom-[26%] h-11 w-11" },
+  { src: "/images/figma/raw_12.jpeg", pos: "left-[19%] top-[62%] h-10 w-10" },
+  { src: "/images/figma/raw_1.jpeg", pos: "right-[14%] top-[22%] h-12 w-12" },
+  { src: "/images/figma/raw_13.jpeg", pos: "right-[5%] top-[48%] h-14 w-14" },
+  { src: "/images/figma/raw_12.jpeg", pos: "right-[16%] bottom-[22%] h-11 w-11" },
+];
 
 export function HomeClient({ data, pageConfig }: HomeProps) {
   const router = useRouter();
@@ -52,6 +74,9 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
   const [testimonialIdx, setTestimonialIdx] = useState(0);
   const [videoOpen, setVideoOpen] = useState(false);
   const [liveDraftConfig, setLiveDraftConfig] = useState<PageConfigDTO | null>(null);
+  const offersRef = useRef<HTMLDivElement | null>(null);
+  const europeRef = useRef<HTMLDivElement | null>(null);
+  const meRef = useRef<HTMLDivElement | null>(null);
 
   // Instant WYSIWYG preview listener for PageBuilderPanel right sidebar
   useEffect(() => {
@@ -68,9 +93,10 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
   const activeConfig = liveDraftConfig ?? pageConfig;
 
   const orderedSections = useMemo<PageSectionConfig[]>(() => {
-    const raw = Array.isArray(activeConfig?.sections) && activeConfig.sections.length > 0
-      ? activeConfig.sections
-      : DEFAULT_HOME_SECTIONS;
+    const raw =
+      Array.isArray(activeConfig?.sections) && activeConfig.sections.length > 0
+        ? activeConfig.sections
+        : DEFAULT_HOME_SECTIONS;
     return [...raw]
       .sort((a, b) => (Number(a?.order) || 0) - (Number(b?.order) || 0))
       .filter((s) => s?.enabled !== false);
@@ -81,12 +107,20 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
   const safeActivities = useMemo(() => (Array.isArray(data?.activities) ? data.activities : []), [data?.activities]);
   const safeTestimonials = useMemo(() => (Array.isArray(data?.testimonials) ? data.testimonials : []), [data?.testimonials]);
   const safeBlogs = useMemo(() => (Array.isArray(data?.blogs) ? data.blogs : []), [data?.blogs]);
+  const safeDestinations = useMemo(() => (Array.isArray(data?.destinations) ? data.destinations : []), [data?.destinations]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const params = new URLSearchParams();
     if (searchDest.trim()) params.set("q", searchDest.trim());
+    if (searchDates.trim()) params.set("dates", searchDates.trim());
     router.push(`/packages?${params.toString()}`);
+  };
+
+  const scrollRow = (ref: React.RefObject<HTMLDivElement | null>, dir: -1 | 1) => {
+    const el = ref.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * Math.max(260, Math.round(el.clientWidth * 0.72)), behavior: "smooth" });
   };
 
   const filterByTag = (list: any[], tag: string) => {
@@ -96,8 +130,8 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
       (p) =>
         (p?.destinationName ?? "").toLowerCase().includes(needle) ||
         (p?.destinationSlug ?? "").toLowerCase().includes(needle) ||
-        (p?.themes ?? []).some((t: string) => (t ?? "").toLowerCase().includes(needle)) ||
-        (p?.cityBreakdown ?? []).some((c: string) => (c ?? "").toLowerCase().includes(needle))
+        (Array.isArray(p?.themes) ? p.themes : []).some((t: string) => String(t ?? "").toLowerCase().includes(needle)) ||
+        (Array.isArray(p?.cityBreakdown) ? p.cityBreakdown : []).some((c: string) => String(c ?? "").toLowerCase().includes(needle))
     );
     return matches.length > 0 ? matches : list;
   };
@@ -107,7 +141,13 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
     [safeTestimonials, testimonialIdx]
   );
 
-  const safeDestinations = useMemo(() => (Array.isArray(data?.destinations) ? data.destinations : []), [data?.destinations]);
+  const sanitizePhoto = (raw: string | undefined, fallback: string) => {
+    const src = String(raw ?? "").trim();
+    if (!src || src.includes("raw_10.png") || src.includes("raw_7.png")) {
+      return fallback;
+    }
+    return src;
+  };
 
   const trendingCards = useMemo(() => {
     const fromDb = safeDestinations
@@ -115,25 +155,22 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
       .map((d) => ({
         name: d?.name || "Destination",
         tours: `${Number(d?.tourCount) || 0}+ Tours`,
-        img: d?.thumbnail || d?.heroImage || "/images/figma/raw_20.png",
+        img: sanitizePhoto(d?.thumbnail || d?.heroImage, "/images/figma/raw_20.png"),
         slug: d?.slug || "dubai",
       }));
     const fallback = [
       { name: "Melbourne", tours: "100+ Tours", img: "/images/figma/raw_11.png", slug: "norway" },
       { name: "Paris", tours: "118+ Tours", img: "/images/figma/raw_2.jpeg", slug: "paris" },
       { name: "Phuket", tours: "214+ Tours", img: "/images/figma/raw_20.png", slug: "phuket" },
+      { name: "Columbia", tours: "88+ Tours", img: "/images/figma/raw_8.png", slug: "paris" },
       { name: "London", tours: "96+ Tours", img: "/images/figma/raw_15.jpeg", slug: "london" },
       { name: "Dubai", tours: "142+ Tours", img: "/images/figma/raw_5.jpeg", slug: "dubai" },
       { name: "Singapore", tours: "109+ Tours", img: "/images/figma/raw_4.jpeg", slug: "singapore" },
-      { name: "Turkey", tours: "84+ Tours", img: "/images/figma/raw_10.png", slug: "turkey" },
-      { name: "Abu Dhabi", tours: "76+ Tours", img: "/images/figma/raw_16.jpeg", slug: "abu-dhabi" },
+      { name: "Turkey", tours: "84+ Tours", img: "/images/figma/extra_3.jpeg", slug: "turkey" },
       { name: "Norway", tours: "64+ Tours", img: "/images/figma/raw_8.png", slug: "norway" },
     ];
     if (fromDb.length >= 6) return fromDb;
-    return [
-      ...fromDb,
-      ...fallback.filter((f) => !fromDb.some((x) => x.name.toLowerCase() === f.name.toLowerCase())),
-    ];
+    return [...fromDb, ...fallback.filter((f) => !fromDb.some((x) => x.name.toLowerCase() === f.name.toLowerCase()))];
   }, [safeDestinations]);
 
   const europeCircles = useMemo(() => {
@@ -141,19 +178,19 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
       .filter((d) => String(d?.region ?? "").toLowerCase() === "europe")
       .map((d) => ({
         name: d?.name || "Europe",
-        img: d?.thumbnail || d?.heroImage || "/images/figma/raw_2.jpeg",
+        img: sanitizePhoto(d?.thumbnail || d?.heroImage, "/images/figma/raw_2.jpeg"),
         slug: d?.slug || "paris",
       }));
     const fallback = [
       { name: "United Kingdom", img: "/images/figma/raw_15.jpeg", slug: "london" },
+      { name: "Spain", img: "/images/figma/extra_4.jpeg", slug: "paris" },
       { name: "France", img: "/images/figma/raw_2.jpeg", slug: "paris" },
       { name: "Norway", img: "/images/figma/raw_11.png", slug: "norway" },
-      { name: "Paris Louvre", img: "/images/figma/raw_8.png", slug: "paris" },
-      { name: "Turkey", img: "/images/figma/raw_10.png", slug: "turkey" },
-      { name: "Dubai", img: "/images/figma/raw_5.jpeg", slug: "dubai" },
-      { name: "Thailand", img: "/images/figma/raw_20.png", slug: "phuket" },
+      { name: "Austria", img: "/images/figma/extra_2.jpeg", slug: "norway" },
+      { name: "Finland", img: "/images/figma/raw_8.png", slug: "norway" },
+      { name: "Italy", img: "/images/figma/extra_3.jpeg", slug: "paris" },
     ];
-    if (fromDb.length >= 5) return fromDb;
+    if (fromDb.length >= 7) return fromDb;
     return [...fromDb, ...fallback.filter((f) => !fromDb.some((x) => x.name.toLowerCase() === f.name.toLowerCase()))];
   }, [safeDestinations]);
 
@@ -162,21 +199,34 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
       .filter((d) => String(d?.region ?? "").toLowerCase() === "middle-east")
       .map((d) => ({
         name: d?.name || "Dubai",
-        img: d?.thumbnail || d?.heroImage || "/images/figma/raw_5.jpeg",
+        img: sanitizePhoto(d?.thumbnail || d?.heroImage, "/images/figma/raw_5.jpeg"),
         slug: d?.slug || "dubai",
       }));
     const fallback = [
       { name: "Dubai", img: "/images/figma/raw_5.jpeg", slug: "dubai" },
       { name: "Abu Dhabi", img: "/images/figma/raw_16.jpeg", slug: "abu-dhabi" },
-      { name: "Cappadocia", img: "/images/figma/raw_10.png", slug: "turkey" },
-      { name: "Marina Bay", img: "/images/figma/raw_4.jpeg", slug: "singapore" },
-      { name: "Desert Safari", img: "/images/figma/raw_6.png", slug: "dubai" },
-      { name: "Burj Skyline", img: "/images/figma/raw_14.jpeg", slug: "dubai" },
-      { name: "Phuket", img: "/images/figma/raw_19.png", slug: "phuket" },
+      { name: "Bahrain", img: "/images/figma/raw_14.jpeg", slug: "dubai" },
+      { name: "Qatar", img: "/images/figma/extra_6.jpeg", slug: "dubai" },
+      { name: "AlUla", img: "/images/figma/raw_6.png", slug: "dubai" },
+      { name: "Saudi Arabia", img: "/images/figma/extra_2.jpeg", slug: "turkey" },
+      { name: "Cairo", img: "/images/figma/extra_5.jpeg", slug: "dubai" },
     ];
-    if (fromDb.length >= 5) return fromDb;
+    if (fromDb.length >= 7) return fromDb;
     return [...fromDb, ...fallback.filter((f) => !fromDb.some((x) => x.name.toLowerCase() === f.name.toLowerCase()))];
   }, [safeDestinations]);
+
+  const renderTitleWithAccent = (full: string, accentWord: string) => {
+    const text = String(full ?? "");
+    const idx = text.toLowerCase().indexOf(accentWord.toLowerCase());
+    if (idx === -1) return text;
+    return (
+      <>
+        {text.slice(0, idx)}
+        <span className="text-primary">{text.slice(idx, idx + accentWord.length)}</span>
+        {text.slice(idx + accentWord.length)}
+      </>
+    );
+  };
 
   const renderSection = (sec: PageSectionConfig): ReactNode => {
     const limit = Math.max(1, Math.round(Number(sec.limit) || 4));
@@ -185,56 +235,171 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
     switch (sec.id) {
       case "hero":
         return (
-          <section key={sec.id} className="relative overflow-hidden pb-14 pt-12 md:pt-20">
+          <section
+            key={sec.id}
+            className="hero-wash relative flex min-h-[78vh] items-center overflow-hidden pb-20 pt-[124px] sm:min-h-[82vh] md:min-h-[88vh] md:pb-24 md:pt-[148px]"
+          >
             <img
               src={sec.image || "/images/figma/raw_18.png"}
               alt=""
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-90"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover"
             />
+
+            {/* Soft breathing ambient color orbs */}
+            <div
+              aria-hidden="true"
+              className="hero-orb-drift pointer-events-none absolute -left-24 top-16 h-72 w-72 rounded-full bg-[#ffbe98]/35 blur-3xl"
+            />
+            <div
+              aria-hidden="true"
+              className="hero-orb-drift pointer-events-none absolute -right-24 bottom-12 h-80 w-80 rounded-full bg-[#c9bdf7]/35 blur-3xl"
+              style={{ animationDelay: "3s" }}
+            />
+
+            {/* Slowly rotating orbital rings matching Figma subtle compass feel */}
+            <div
+              aria-hidden="true"
+              className="hero-orbit-spin pointer-events-none absolute left-1/2 top-1/2 hidden h-[520px] w-[520px] rounded-full border border-dashed border-[#eb662b]/20 lg:block"
+            >
+              <span className="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rounded-full bg-primary/50" />
+            </div>
+            <div
+              aria-hidden="true"
+              className="hero-orbit-spin-rev pointer-events-none absolute left-1/2 top-1/2 hidden h-[780px] w-[780px] rounded-full border border-[#7b61ff]/12 lg:block"
+            >
+              <span className="absolute -bottom-1.5 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-[#7b61ff]/40" />
+            </div>
+
+            {/* Subtle gliding aeroplane across the upper arc */}
+            <span
+              aria-hidden="true"
+              className="hero-plane-arc pointer-events-none absolute hidden text-primary/60 md:block"
+            >
+              <FontAwesomeIcon icon={faPlane} className="h-5 w-5" aria-hidden="true" />
+            </span>
+
+            {/* Decorative pulsing map pinpoint beacons */}
+            <span
+              aria-hidden="true"
+              className="hero-pin-pulse pointer-events-none absolute left-[12%] top-[56%] hidden h-6 w-6 items-center justify-center rounded-full bg-white shadow-card sm:flex"
+            >
+              <span className="h-2.5 w-2.5 rounded-full bg-primary" />
+            </span>
+            <span
+              aria-hidden="true"
+              className="hero-pin-pulse pointer-events-none absolute right-[10%] top-[34%] hidden h-7 w-7 items-center justify-center rounded-full bg-white shadow-card sm:flex"
+              style={{ animationDelay: "1.1s" }}
+            >
+              <span className="h-2.5 w-2.5 rounded-full bg-primary" />
+            </span>
+
+            {/* Floating clickable destination chips on wide desktop screens */}
+            <Link
+              href="/packages?destination=paris"
+              className="hero-float-a absolute left-[4%] top-[28%] z-10 hidden items-center gap-2.5 rounded-2xl border border-white/80 bg-white/90 p-2 pr-3.5 shadow-card backdrop-blur-sm transition hover:scale-105 xl:flex"
+            >
+              <img
+                src="/images/figma/raw_2.jpeg"
+                alt="Paris"
+                className="h-10 w-10 rounded-xl object-cover"
+              />
+              <div className="text-left">
+                <p className="text-xs font-extrabold text-navy">Paris</p>
+                <p className="text-[10px] font-semibold text-primary">118+ Tours</p>
+              </div>
+            </Link>
+
+            <Link
+              href="/packages?destination=dubai"
+              className="hero-float-b absolute right-[4%] top-[52%] z-10 hidden items-center gap-2.5 rounded-2xl border border-white/80 bg-white/90 p-2 pr-3.5 shadow-card backdrop-blur-sm transition hover:scale-105 xl:flex"
+            >
+              <img
+                src="/images/figma/raw_5.jpeg"
+                alt="Dubai"
+                className="h-10 w-10 rounded-xl object-cover"
+              />
+              <div className="text-left">
+                <p className="text-xs font-extrabold text-navy">Dubai</p>
+                <p className="text-[10px] font-semibold text-primary">142+ Tours</p>
+              </div>
+            </Link>
+
+            <Link
+              href="/packages?destination=phuket"
+              className="hero-float-c absolute bottom-[14%] left-[9%] z-10 hidden items-center gap-2.5 rounded-2xl border border-white/80 bg-white/90 p-2 pr-3.5 shadow-card backdrop-blur-sm transition hover:scale-105 xl:flex"
+            >
+              <img
+                src="/images/figma/raw_20.png"
+                alt="Phuket"
+                className="h-10 w-10 rounded-xl object-cover"
+              />
+              <div className="text-left">
+                <p className="text-xs font-extrabold text-navy">Phuket</p>
+                <p className="text-[10px] font-semibold text-primary">214+ Tours</p>
+              </div>
+            </Link>
+
             <div className="container-vt relative z-10 text-center">
-              <h1 className="mx-auto max-w-3xl text-4xl font-extrabold leading-[1.12] tracking-tight text-navy sm:text-5xl md:text-[58px]">
-                {sec.title || "Discover the World,"}
+              <div
+                className="hero-fade-up mx-auto mb-5 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-white/85 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-navy shadow-sm backdrop-blur-sm"
+                style={{ animationDelay: "0.02s" }}
+              >
+                <FontAwesomeIcon icon={faPlane} className="h-3 w-3 text-primary" aria-hidden="true" />
+                Curated International Holidays
+              </div>
+
+              <h1
+                className="hero-fade-up mx-auto max-w-4xl text-[40px] font-extrabold leading-[1.08] tracking-tight sm:text-[56px] md:text-[68px]"
+                style={{ animationDelay: "0.08s" }}
+              >
+                <span className="text-hero-gradient">{sec.title || "Discover the World,"}</span>
                 <br />
-                <span className="text-[#eb662b]">{sec.subtitle || "Effortlessly!"}</span>
+                <span className="text-[#c98463]">{sec.subtitle || "Effortlessly!"}</span>
               </h1>
               {sec.badge && (
-                <p className="mx-auto mt-3 max-w-xl text-sm text-gray-600">{sec.badge}</p>
+                <p
+                  className="hero-fade-up mx-auto mt-4 max-w-xl text-sm text-gray-600 sm:text-base"
+                  style={{ animationDelay: "0.16s" }}
+                >
+                  {sec.badge}
+                </p>
               )}
 
               {/* Floating Pill Search Bar */}
               <form
                 onSubmit={handleSearch}
-                className="mx-auto mt-8 flex max-w-[680px] flex-col items-stretch gap-2 rounded-3xl border border-[#eceef4] bg-white p-2.5 shadow-search sm:flex-row sm:items-center sm:rounded-full"
+                style={{ animationDelay: "0.24s" }}
+                className="hero-fade-up mx-auto mt-9 flex max-w-[700px] flex-col items-stretch gap-2 rounded-3xl border border-[#eceef4] bg-white/95 p-2.5 shadow-search backdrop-blur-sm sm:flex-row sm:items-center sm:rounded-full"
               >
                 <div className="flex flex-1 items-center gap-3 px-4 py-2 text-left">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-peach text-primary">
                     <FontAwesomeIcon icon={faLocationDot} className="h-4 w-4" aria-hidden="true" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-bold uppercase tracking-wide text-navy">Where</p>
+                    <p className="text-[11px] font-bold text-navy">Where</p>
                     <input
                       value={searchDest}
                       onChange={(e) => setSearchDest(e.target.value)}
                       placeholder="Search destinations"
-                      className="w-full bg-transparent text-sm text-gray-700 outline-none placeholder:text-muted"
+                      className="w-full bg-transparent text-xs text-gray-700 outline-none placeholder:text-muted sm:text-[13px]"
                     />
                   </div>
                 </div>
 
-                <div className="hidden h-9 w-px bg-[#eceef4] sm:block" />
+                <div className="hidden h-8 w-px bg-[#eceef4] sm:block" />
 
                 <div className="flex flex-1 items-center gap-3 px-4 py-2 text-left">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-peach text-primary">
                     <FontAwesomeIcon icon={faCalendarDays} className="h-4 w-4" aria-hidden="true" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-bold uppercase tracking-wide text-navy">When</p>
+                    <p className="text-[11px] font-bold text-navy">When</p>
                     <input
                       value={searchDates}
                       onChange={(e) => setSearchDates(e.target.value)}
                       placeholder="February 05 ~ March 14"
-                      className="w-full bg-transparent text-sm text-gray-700 outline-none placeholder:text-muted"
+                      className="w-full bg-transparent text-xs text-gray-700 outline-none placeholder:text-muted sm:text-[13px]"
                     />
                   </div>
                 </div>
@@ -242,31 +407,49 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
                 <button
                   type="submit"
                   aria-label="Search packages"
-                  className="flex h-12 w-full shrink-0 items-center justify-center rounded-full bg-primary text-white shadow-pill transition hover:bg-primary-hover sm:w-12"
+                  className="flex h-12 w-full shrink-0 items-center justify-center rounded-full bg-primary text-white shadow-pill transition hover:scale-105 hover:bg-primary-hover sm:w-12"
                 >
-                  <FontAwesomeIcon icon={faMagnifyingGlass} className="h-5 w-5" aria-hidden="true" />
+                  <FontAwesomeIcon icon={faMagnifyingGlass} className="h-4 w-4" aria-hidden="true" />
                 </button>
               </form>
 
-              {/* Social Proof Strip */}
-              <div className="mt-7 flex flex-wrap items-center justify-center gap-3 text-xs font-medium text-gray-600">
+              {/* Social Proof Strip — exact Figma 5-avatar stack + Trustpilot */}
+              <div
+                style={{ animationDelay: "0.32s" }}
+                className="hero-fade-up mt-7 flex flex-wrap items-center justify-center gap-3 text-xs font-medium text-gray-600"
+              >
                 <div className="flex -space-x-2">
-                  {["/images/figma/raw_1.jpeg", "/images/figma/raw_13.jpeg", "/images/figma/raw_12.jpeg"].map(
-                    (src, i) => (
-                      <img
-                        key={i}
-                        src={src}
-                        alt="Traveler"
-                        className="h-7 w-7 rounded-full border-2 border-white object-cover"
-                      />
-                    )
-                  )}
+                  {[
+                    "/images/figma/raw_1.jpeg",
+                    "/images/figma/raw_13.jpeg",
+                    "/images/figma/raw_12.jpeg",
+                    "/images/figma/raw_1.jpeg",
+                    "/images/figma/raw_13.jpeg",
+                  ].map((src, i) => (
+                    <img
+                      key={i}
+                      src={src}
+                      alt="Happy traveler"
+                      className="h-7 w-7 rounded-full border-2 border-white object-cover shadow-sm"
+                    />
+                  ))}
                 </div>
                 <span className="font-semibold text-navy">20k+ Happy Customers</span>
-                <span className="text-gray-300">|</span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 shadow-sm">
+                <span className="hidden text-gray-300 sm:inline">|</span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1 shadow-sm">
                   <FontAwesomeIcon icon={faStar} className="h-3.5 w-3.5 text-[#00b67a]" aria-hidden="true" />
-                  <strong className="text-navy">Trustpilot</strong> 4.8/5
+                  <strong className="text-navy">Trustpilot</strong>
+                  <span className="inline-flex items-center gap-0.5 text-[#00b67a]" aria-hidden="true">
+                    {[0, 1, 2, 3, 4].map((n) => (
+                      <span
+                        key={n}
+                        className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-[2px] bg-[#00b67a] text-[8px] text-white"
+                      >
+                        <FontAwesomeIcon icon={faStar} className="h-2 w-2" aria-hidden="true" />
+                      </span>
+                    ))}
+                  </span>
+                  <span className="font-bold text-navy">4.8/5</span>
                 </span>
               </div>
             </div>
@@ -292,59 +475,88 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
         );
 
       case "best-offers": {
-        const offerPkgs = filterByTag(safePackages, tag).slice(0, limit);
+        const offerPkgs = filterByTag(safePackages, tag).slice(0, Math.max(4, limit));
         return (
-          <section key={sec.id} className="container-vt py-12">
-            <div className="mb-6 flex items-end justify-between">
+          <section key={sec.id} className="container-vt py-10">
+            <div className="mb-5 flex items-end justify-between gap-3">
               <div>
-                <h2 className="text-2xl font-extrabold text-navy md:text-[28px]">
+                <h2 className="text-xl font-extrabold text-navy sm:text-2xl md:text-[26px]">
                   {sec.title || "Best Offers Exclusively For You"}
                 </h2>
-                <p className="mt-1 text-sm text-muted">
-                  {sec.subtitle || "Save extra with our exclusive curated deals!"}
+                <p className="mt-0.5 text-xs text-muted sm:text-sm">
+                  {sec.subtitle || "Save extra with our exclusive deals!"}
                 </p>
               </div>
-              <Link href={sec.ctaLink || "/packages"} className="hidden text-sm font-semibold text-primary hover:underline sm:inline">
+              <Link href={sec.ctaLink || "/packages"} className="hidden text-xs font-semibold text-primary hover:underline sm:inline">
                 {sec.ctaText || "See all offers"} →
               </Link>
             </div>
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {offerPkgs.map((pkg) => (
-                <div key={pkg.slug} className="card-vt group overflow-hidden transition hover:-translate-y-1">
-                  <div className="relative h-48 overflow-hidden">
-                    <img
-                      src={pkg.coverImage || "/images/figma/raw_20.png"}
-                      alt={pkg.title}
-                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                    />
-                    {pkg.discountPercent > 0 && (
-                      <span className="absolute left-3 top-3 rounded-full bg-primary px-3 py-1 text-[11px] font-bold text-white">
-                        {pkg.discountPercent}% OFF
-                      </span>
-                    )}
-                  </div>
-                  <div className="p-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
-                      {pkg.destinationName}
-                    </p>
-                    <h3 className="mt-1 line-clamp-2 text-[15px] font-bold text-navy">{pkg.title}</h3>
-                    <p className="mt-2 text-xs text-muted">
-                      From <Price amount={pkg.basePricePerPerson} className="font-bold text-primary" /> /Person
-                    </p>
-                    <div className="mt-4 flex items-center justify-between border-t border-[#f0f2f7] pt-3">
-                      <span className="text-xs font-medium text-gray-600">
-                        {pkg.days} Days • {pkg.nights} Nights
-                      </span>
-                      <Link
-                        href={`/packages/${pkg.slug}`}
-                        className="rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-primary-hover"
-                      >
-                        Book Now
-                      </Link>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => scrollRow(offersRef, -1)}
+                aria-label="Scroll offers left"
+                className="absolute -left-3 top-[42%] z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white text-primary shadow-card transition hover:bg-primary hover:text-white lg:inline-flex"
+              >
+                <FontAwesomeIcon icon={faChevronLeft} className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+
+              <div
+                ref={offersRef}
+                className="no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 lg:grid lg:grid-cols-4 lg:gap-5 lg:overflow-visible"
+              >
+                {offerPkgs.slice(0, 8).map((pkg) => (
+                  <div
+                    key={pkg.slug}
+                    className="card-vt group flex w-[80%] shrink-0 snap-start flex-col overflow-hidden transition hover:-translate-y-1 sm:w-[46%] lg:w-auto"
+                  >
+                    <div className="relative h-44 overflow-hidden">
+                      <img
+                        src={pkg.coverImage || "/images/figma/raw_20.png"}
+                        alt={pkg.title}
+                        className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      />
+                      {Number(pkg.discountPercent) > 0 && (
+                        <span className="absolute left-3 top-3 rounded-md bg-primary px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow">
+                          {pkg.discountPercent}% OFF
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-1 flex-col p-4">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                        {pkg.destinationName}
+                      </p>
+                      <h3 className="mt-1 line-clamp-2 text-[13.5px] font-bold leading-snug text-navy">
+                        {pkg.title}
+                      </h3>
+                      <p className="mt-2 text-[11px] text-muted">
+                        From <Price amount={pkg.basePricePerPerson} className="font-extrabold text-primary" /> /Person
+                      </p>
+                      <div className="mt-auto flex items-center justify-between border-t border-[#f0f2f7] pt-3">
+                        <span className="text-[11px] font-medium text-gray-600">
+                          {pkg.days} Days {pkg.nights} Nights
+                        </span>
+                        <Link
+                          href={`/packages/${pkg.slug}`}
+                          className="rounded-full bg-primary px-3.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-primary-hover"
+                        >
+                          Book Now
+                        </Link>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => scrollRow(offersRef, 1)}
+                aria-label="Scroll offers right"
+                className="absolute -right-3 top-[42%] z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-white shadow-pill transition hover:bg-primary-hover lg:inline-flex"
+              >
+                <FontAwesomeIcon icon={faChevronRight} className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
             </div>
           </section>
         );
@@ -352,32 +564,42 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
 
       case "featured-banner":
         return (
-          <section key={sec.id} className="container-vt py-4">
+          <section key={sec.id} className="container-vt py-5">
             <div className="relative overflow-hidden rounded-3xl shadow-card">
               <img
                 src={sec.image || "/images/figma/raw_4.jpeg"}
                 alt={sec.title || "Featured Destination"}
-                className="h-[290px] w-full object-cover sm:h-[340px]"
+                className="h-[280px] w-full object-cover sm:h-[330px]"
               />
-              <div className="absolute inset-0 bg-gradient-to-r from-navy/95 via-navy/65 to-transparent" />
-              <div className="absolute inset-y-0 left-0 flex flex-col justify-center p-8 text-white sm:p-12">
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
-                  {sec.badge || "NIMO-Travels Special"}
-                </p>
-                <h2 className="mt-2 text-4xl font-extrabold tracking-tight sm:text-5xl">
+              <div className="absolute inset-0 bg-gradient-to-r from-[#070f2b]/95 via-[#070f2b]/60 to-transparent" />
+              <div className="absolute inset-y-0 left-0 flex flex-col justify-center p-7 text-white sm:p-12">
+                <div className="flex items-center gap-2">
+                  <img src="/svg/figma/logo_mark.svg" alt="" aria-hidden="true" className="h-4 w-auto brightness-0 invert" />
+                  <span className="text-[11px] font-semibold tracking-wider text-white/85">
+                    {sec.badge || "NIMO-Travels"}
+                  </span>
+                </div>
+                <h2 className="mt-1.5 text-4xl font-extrabold uppercase tracking-tight sm:text-5xl md:text-[54px]">
                   {sec.title || "SINGAPORE"}
                 </h2>
-                <p className="mt-2 max-w-md text-xs font-semibold uppercase tracking-[0.18em] text-white/80 sm:text-sm">
+                <p className="mt-1.5 max-w-md text-[11px] font-semibold uppercase tracking-[0.2em] text-white/85 sm:text-xs">
                   {sec.subtitle || "The Heart of Unexplored Hidden Gems"}
                 </p>
-                <p className="mt-4 text-sm text-white/80">
+                <p className="mt-4 text-xs font-semibold tracking-wider text-white/85">
                   STARTING FROM{" "}
-                  <Price amount={Number(sec.extra?.priceBase) || 62983} className="text-xl font-extrabold text-[#ff9f50]" />
+                  <Price amount={Number(sec.extra?.priceBase) || 62983} className="text-lg font-extrabold text-[#ffbe55]" />
                 </p>
-                <div className="mt-5">
-                  <Link href={sec.ctaLink || "/packages/singapore-skyline-sentosa"} className="btn-primary">
+                <div className="mt-4">
+                  <Link href={sec.ctaLink || "/packages/singapore-skyline-sentosa"} className="btn-primary min-h-[40px] px-6 py-2 text-xs">
                     {sec.ctaText || "Book Now"}
                   </Link>
+                </div>
+                {/* Figma subtle bottom slider dots */}
+                <div className="mt-6 flex items-center gap-1.5" aria-hidden="true">
+                  <span className="h-1.5 w-6 rounded-full bg-white" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-white/45" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-white/45" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-white/45" />
                 </div>
               </div>
             </div>
@@ -388,37 +610,42 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
         const effectivePill = activePill === "All" && tag && tag !== "All" ? tag : activePill;
         const list = filterByTag(safePackages, effectivePill).slice(0, limit);
         return (
-          <section key={sec.id} className="section-lavender py-16">
+          <section key={sec.id} className="section-lavender py-14 md:py-16">
             <div className="container-vt">
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
-                  <h2 className="text-2xl font-extrabold text-navy md:text-[28px]">
-                    {sec.title || "Popular International Packages"}
+                  <h2 className="text-xl font-extrabold text-navy sm:text-2xl md:text-[26px]">
+                    {renderTitleWithAccent(sec.title || "Popular International Packages", "International")}
                   </h2>
-                  <p className="mt-1 text-sm text-gray-600">
-                    {sec.subtitle || "Curated global escapes loved by thousands of travelers for unforgettable moments."}
+                  <p className="mt-1 max-w-2xl text-xs text-gray-600 sm:text-sm">
+                    {sec.subtitle || "Here are some famous tourist places around the world that are known for their historical significance, natural beauty, or cultural impact."}
                   </p>
                 </div>
-                <Link href={sec.ctaLink || "/packages"} className="text-sm font-semibold text-primary hover:underline">
+                <Link href={sec.ctaLink || "/packages"} className="text-xs font-semibold text-primary hover:underline">
                   {sec.ctaText || "View All"} →
                 </Link>
               </div>
 
-              <div className="no-scrollbar mt-6 flex gap-2.5 overflow-x-auto pb-2">
+              <div className="no-scrollbar mt-5 flex gap-2 overflow-x-auto pb-2">
                 {FILTER_PILLS.map((pill) => {
-                  const active = activePill === pill;
+                  const active = activePill === pill.label;
                   return (
                     <button
-                      key={pill}
+                      key={pill.label}
                       type="button"
-                      onClick={() => setActivePill(pill)}
-                      className={`shrink-0 rounded-full border px-5 py-2 text-xs font-semibold transition ${
+                      onClick={() => setActivePill(pill.label)}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold transition ${
                         active
                           ? "border-primary bg-primary text-white shadow-pill"
                           : "border-[#e2e4ef] bg-white text-navy hover:border-primary hover:text-primary"
                       }`}
                     >
-                      {pill}
+                      <FontAwesomeIcon
+                        icon={pill.icon}
+                        className={`h-3 w-3 ${active ? "text-white" : "text-primary"}`}
+                        aria-hidden="true"
+                      />
+                      {pill.label}
                     </button>
                   );
                 })}
@@ -426,28 +653,40 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
 
               <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
                 {list.map((pkg) => (
-                  <div key={pkg.slug} className="card-vt overflow-hidden">
-                    <div className="relative h-48">
+                  <div key={pkg.slug} className="card-vt flex flex-col overflow-hidden">
+                    <div className="relative h-44 overflow-hidden">
                       <img src={pkg.coverImage || "/images/figma/raw_20.png"} alt={pkg.title} className="h-full w-full object-cover" />
-                      <div className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-navy">
-                        <FontAwesomeIcon icon={faStar} className="h-3 w-3 text-[#f5b400]" aria-hidden="true" /> {pkg.ratingAvg}
+                      <div className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-bold text-navy shadow-sm">
+                        <FontAwesomeIcon icon={faStar} className="h-2.5 w-2.5 text-[#f5b400]" aria-hidden="true" /> {pkg.ratingAvg ?? 4.8}
+                      </div>
+                      {/* Subtle image dots matching Figma */}
+                      <div className="absolute bottom-2.5 left-3 flex items-center gap-1" aria-hidden="true">
+                        <span className="h-1.5 w-3 rounded-full bg-white" />
+                        <span className="h-1.5 w-1.5 rounded-full bg-white/55" />
+                        <span className="h-1.5 w-1.5 rounded-full bg-white/55" />
                       </div>
                     </div>
-                    <div className="p-4">
-                      <h3 className="line-clamp-1 text-[15px] font-bold text-navy">{pkg.title}</h3>
-                      <p className="mt-0.5 text-xs text-muted">{pkg.nights} Nights • {pkg.days} Days</p>
-                      <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-gray-600">
-                        <span className="inline-flex items-center gap-1"><FontAwesomeIcon icon={faBuilding} className="h-3.5 w-3.5 text-primary" aria-hidden="true" /> {pkg.counts?.hotels || 2} Hotels</span>
-                        <span className="inline-flex items-center gap-1"><FontAwesomeIcon icon={faCompass} className="h-3.5 w-3.5 text-primary" aria-hidden="true" /> {pkg.counts?.activities || 3} Activities</span>
+                    <div className="flex flex-1 flex-col p-4">
+                      <h3 className="line-clamp-1 text-[14px] font-bold text-navy">{pkg.title}</h3>
+                      <p className="mt-0.5 text-[11px] text-muted">{pkg.nights} Nights • {pkg.days} Days</p>
+                      <div className="mt-2.5 flex flex-wrap gap-3 text-[11px] text-gray-600">
+                        <span className="inline-flex items-center gap-1">
+                          <FontAwesomeIcon icon={faBuilding} className="h-3 w-3 text-primary" aria-hidden="true" />{" "}
+                          {pkg.counts?.hotels || 2} Hotels
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <FontAwesomeIcon icon={faCompass} className="h-3 w-3 text-primary" aria-hidden="true" />{" "}
+                          {pkg.counts?.activities || 3} Activities
+                        </span>
                       </div>
-                      <div className="mt-4 flex items-center justify-between border-t border-[#f0f2f7] pt-3">
+                      <div className="mt-auto flex items-center justify-between border-t border-[#f0f2f7] pt-3">
                         <div>
-                          <Price amount={pkg.basePricePerPerson} className="text-base font-extrabold text-navy" />
-                          <span className="block text-[10px] text-muted">per person</span>
+                          <Price amount={pkg.basePricePerPerson} className="text-[15px] font-extrabold text-navy" />
+                          <span className="block text-[10px] text-muted">/Person</span>
                         </div>
                         <Link
                           href={`/packages/${pkg.slug}`}
-                          className="rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover"
+                          className="rounded-full bg-primary px-3.5 py-1.5 text-[11px] font-bold text-white hover:bg-primary-hover"
                         >
                           View Package
                         </Link>
@@ -455,7 +694,7 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
                       <button
                         type="button"
                         onClick={() => openEnquiry(pkg.destinationName)}
-                        className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-full border border-[#eceef4] py-1.5 text-[11px] font-semibold text-primary hover:bg-peach"
+                        className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-full border border-[#eceef4] py-1.5 text-[11px] font-semibold text-primary transition hover:bg-peach"
                       >
                         <FontAwesomeIcon icon={faPhone} className="h-3 w-3" aria-hidden="true" /> Talk to a Travel Expert
                       </button>
@@ -470,26 +709,38 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
 
       case "dual-promo":
         return (
-          <section key={sec.id} className="container-vt py-12">
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-              <div className="relative h-64 overflow-hidden rounded-3xl shadow-card">
+          <section key={sec.id} className="container-vt py-10">
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+              <div className="relative h-60 overflow-hidden rounded-3xl shadow-card sm:h-64">
                 <img src={sec.image || "/images/figma/raw_14.jpeg"} alt="Best Staycation Deals" className="h-full w-full object-cover" />
-                <div className="absolute inset-0 flex flex-col justify-center bg-gradient-to-r from-[#0b2a5b]/90 via-[#0b2a5b]/55 to-transparent p-8 text-white">
-                  <p className="text-xs font-medium text-white/80">Enjoy these cool staycation promotions</p>
-                  <h3 className="mt-1 text-2xl font-extrabold sm:text-3xl">{sec.title || "Best Staycation Deals"}</h3>
-                  <p className="mt-2 text-xs">STARTING FROM <Price amount={52999} className="text-base font-bold text-[#ffbe55]" /></p>
-                  <Link href={sec.ctaLink || "/packages?destination=dubai"} className="btn-primary mt-4 w-fit px-5 py-2 text-xs">
+                <div className="absolute inset-0 flex flex-col justify-center bg-gradient-to-r from-[#0b2a5b]/92 via-[#0b2a5b]/55 to-transparent p-7 text-white sm:p-9">
+                  <p className="text-[11px] font-medium text-white/85">Enjoy these cool staycation promotions in Singapore</p>
+                  <h3 className="mt-1 text-2xl font-extrabold leading-tight sm:text-3xl">
+                    {sec.title || "Best Staycation Deals"}
+                  </h3>
+                  <p className="mt-2 text-[11px] font-semibold uppercase tracking-wide">
+                    STARTING FROM <Price amount={52999} className="text-base font-extrabold text-[#ffbe55]" />
+                  </p>
+                  <Link href={sec.ctaLink || "/packages?destination=dubai"} className="btn-primary mt-4 w-fit min-h-[38px] px-5 py-2 text-xs">
                     {sec.ctaText || "See All Deals"} →
                   </Link>
                 </div>
               </div>
-              <div className="relative h-64 overflow-hidden rounded-3xl shadow-card">
+              <div className="relative h-60 overflow-hidden rounded-3xl shadow-card sm:h-64">
                 <img src="/images/figma/raw_6.png" alt="Activities in Dubai" className="h-full w-full object-cover" />
-                <div className="absolute inset-0 flex flex-col justify-center bg-gradient-to-r from-[#13294b]/90 via-[#13294b]/55 to-transparent p-8 text-white">
-                  <p className="text-xs font-medium text-white/80">{sec.subtitle || "Don't forget to check out these adventures"}</p>
-                  <h3 className="mt-1 text-2xl font-extrabold sm:text-3xl">All Time Favorite Activities in Dubai</h3>
-                  <p className="mt-2 text-xs">STARTING FROM <Price amount={4800} className="text-base font-bold text-[#ffbe55]" /></p>
-                  <Link href="/packages?theme=adventure" className="btn-primary mt-4 w-fit px-5 py-2 text-xs">See All Activities →</Link>
+                <div className="absolute inset-0 flex flex-col justify-center bg-gradient-to-r from-[#13294b]/92 via-[#13294b]/55 to-transparent p-7 text-white sm:p-9">
+                  <p className="text-[11px] font-medium text-white/85">
+                    {sec.subtitle || "Don't forget to check out these activities while you're here"}
+                  </p>
+                  <h3 className="mt-1 text-2xl font-extrabold leading-tight sm:text-3xl">
+                    All Time Favorite Activities in Dubai
+                  </h3>
+                  <p className="mt-2 text-[11px] font-semibold uppercase tracking-wide">
+                    STARTING FROM <Price amount={62983} className="text-base font-extrabold text-[#ffbe55]" />
+                  </p>
+                  <Link href="/packages?theme=adventure" className="btn-primary mt-4 w-fit min-h-[38px] px-5 py-2 text-xs">
+                    See All Activities →
+                  </Link>
                 </div>
               </div>
             </div>
@@ -498,52 +749,103 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
 
       case "discover-europe":
         return (
-          <section key={sec.id} className="container-vt py-10">
-            <h2 className="mb-6 text-2xl font-extrabold text-navy">{sec.title || "Discover Europe"}</h2>
-            <div className="grid grid-cols-3 gap-4 sm:grid-cols-4 md:grid-cols-7">
-              {europeCircles.slice(0, limit).map((c) => (
-                <Link key={c.name} href={`/packages?destination=${c.slug}`} className="group flex flex-col items-center gap-2.5 text-center">
-                  <div className="relative h-24 w-24 overflow-hidden rounded-full border-4 border-white shadow-card sm:h-28 sm:w-28">
-                    <img src={c.img} alt={c.name} className="h-full w-full object-cover transition duration-300 group-hover:scale-110" />
-                  </div>
-                  <span className="text-xs font-bold text-navy group-hover:text-primary">{c.name}</span>
-                </Link>
-              ))}
+          <section key={sec.id} className="container-vt py-8">
+            <div className="discover-box relative rounded-3xl px-5 py-7 sm:px-8">
+              <div className="mb-5 flex items-center justify-between gap-3">
+                <h2 className="text-xl font-extrabold text-navy sm:text-2xl">
+                  {sec.title || "Discover Europe"}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => scrollRow(europeRef, 1)}
+                  aria-label="Scroll Europe destinations"
+                  className="hidden h-9 w-9 items-center justify-center rounded-full bg-primary text-white shadow-sm hover:bg-primary-hover sm:inline-flex"
+                >
+                  <FontAwesomeIcon icon={faChevronRight} className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+              <div
+                ref={europeRef}
+                className="no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto pb-1 lg:grid lg:grid-cols-7 lg:gap-4 lg:overflow-visible"
+              >
+                {europeCircles.slice(0, Math.max(7, limit)).slice(0, 7).map((c) => (
+                  <Link
+                    key={c.name}
+                    href={`/packages?destination=${c.slug}`}
+                    className="group relative h-28 w-28 shrink-0 snap-start overflow-hidden rounded-full border-4 border-white shadow-card sm:h-32 sm:w-32 lg:aspect-square lg:h-auto lg:w-full"
+                  >
+                    <img
+                      src={c.img}
+                      alt={c.name}
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-110"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
+                    <span className="absolute inset-x-2 bottom-3 text-center text-[11px] font-extrabold leading-tight text-white drop-shadow">
+                      {c.name}
+                    </span>
+                  </Link>
+                ))}
+              </div>
             </div>
           </section>
         );
 
       case "special-packages": {
-        const specialPkgs = filterByTag(safePackages, tag).slice(0, limit);
+        const specialPkgs = filterByTag(safePackages, tag).slice(0, Math.max(6, limit));
         return (
-          <section key={sec.id} className="container-vt py-12">
+          <section key={sec.id} className="container-vt py-8">
             <div className="card-vt p-6 sm:p-8">
-              <div className="mb-6 flex items-end justify-between">
+              <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <h2 className="text-2xl font-extrabold text-navy">{sec.title || "NIMO-Travels Special Packages"}</h2>
-                  <p className="mt-1 text-sm text-muted">
-                    {sec.subtitle || "Hand-crafted itineraries with verified stays and unbeatable value."}
+                  <h2 className="text-xl font-extrabold text-navy sm:text-2xl">
+                    {sec.title || "NIMO-Travels Special Packages"}
+                  </h2>
+                  <p className="mt-1 text-xs text-muted sm:text-sm">
+                    {sec.subtitle || "We pride ourselves on offering unparalleled service and expertise, with a commitment to crafting unique and unforgettable travel experiences."}
                   </p>
                 </div>
-                <Link href={sec.ctaLink || "/packages"} className="text-sm font-semibold text-primary hover:underline">
+                <Link href={sec.ctaLink || "/packages"} className="text-xs font-semibold text-primary hover:underline">
                   {sec.ctaText || "View All"} →
                 </Link>
               </div>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {specialPkgs.map((pkg) => (
+                {specialPkgs.slice(0, 9).map((pkg) => (
                   <Link
                     key={pkg.slug}
                     href={`/packages/${pkg.slug}`}
-                    className="flex items-center gap-3.5 rounded-2xl border border-[#f0f2f7] p-3 transition hover:border-primary/40 hover:bg-peach/30"
+                    className="group flex items-center gap-3.5 rounded-2xl border border-[#f0f2f7] p-2.5 transition hover:border-primary/40 hover:bg-peach/25"
                   >
-                    <img src={pkg.coverImage || "/images/figma/raw_20.png"} alt={pkg.title} className="h-20 w-24 shrink-0 rounded-xl object-cover" />
-                    <div className="min-w-0">
-                      <h3 className="truncate text-sm font-bold text-navy">{pkg.title}</h3>
-                      <p className="mt-0.5 text-xs text-muted">{pkg.days} Days • {pkg.nights} Nights</p>
-                      <div className="mt-1.5 flex items-center gap-3 text-[11px] font-medium text-gray-600">
-                        <span className="inline-flex items-center gap-1"><FontAwesomeIcon icon={faBuilding} className="h-3 w-3 text-primary" aria-hidden="true" /> {pkg.hotelStarCategory}★ Stay</span>
-                        <span className="inline-flex items-center gap-1"><FontAwesomeIcon icon={faCar} className="h-3 w-3 text-primary" aria-hidden="true" /> Transfers</span>
-                        <span className="inline-flex items-center gap-1"><FontAwesomeIcon icon={faUtensils} className="h-3 w-3 text-primary" aria-hidden="true" /> Meals</span>
+                    <img
+                      src={pkg.coverImage || "/images/figma/raw_20.png"}
+                      alt={pkg.title}
+                      className="h-16 w-20 shrink-0 rounded-xl object-cover"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="truncate text-[13px] font-bold text-navy group-hover:text-primary">
+                        {pkg.title}
+                      </h3>
+                      <p className="mt-0.5 text-[11px] text-muted">
+                        {pkg.days} Days {pkg.nights} Nights
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2.5 text-[10px] font-semibold text-gray-600">
+                        <span className="inline-flex items-center gap-1">
+                          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-peach text-primary">
+                            <FontAwesomeIcon icon={faBuilding} className="h-2.5 w-2.5" aria-hidden="true" />
+                          </span>
+                          {pkg.hotelStarCategory || 4}★ Stay
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-peach text-primary">
+                            <FontAwesomeIcon icon={faCar} className="h-2.5 w-2.5" aria-hidden="true" />
+                          </span>
+                          Transfers
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-peach text-primary">
+                            <FontAwesomeIcon icon={faCompass} className="h-2.5 w-2.5" aria-hidden="true" />
+                          </span>
+                          {pkg.counts?.activities || 3} Activities
+                        </span>
                       </div>
                     </div>
                   </Link>
@@ -556,59 +858,108 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
 
       case "offer-row-3up":
         return (
-          <section key={sec.id} className="container-vt py-4">
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-              <Link href="/packages" className="relative h-40 overflow-hidden rounded-2xl bg-gradient-to-r from-[#ff7a2f] to-[#eb662b] p-6 text-white shadow-card">
-                <p className="text-xs font-semibold uppercase tracking-wide text-white/85">Enjoy upto</p>
-                <p className="mt-1 text-3xl font-extrabold">60% OFF</p>
-                <p className="mt-0.5 text-xs text-white/90">On your early bird booking</p>
-              </Link>
-              <Link href="/packages?destination=turkey" className="relative h-40 overflow-hidden rounded-2xl shadow-card">
-                <img src="/images/figma/raw_10.png" alt="Turkey Tour" className="h-full w-full object-cover" />
-                <div className="absolute inset-0 flex flex-col justify-center bg-[#1a2b5c]/35 p-5 text-white">
-                  <p className="text-[11px] font-bold uppercase tracking-wider">20% Discount</p>
-                  <p className="mt-1 max-w-[160px] text-lg font-extrabold leading-tight">Are You Ready To Turkey Tour?</p>
+          <section key={sec.id} className="container-vt py-5">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {/* Card 1: Enjoy upto 60% OFF */}
+              <Link
+                href="/packages"
+                className="group relative h-40 overflow-hidden rounded-2xl shadow-card sm:h-44"
+              >
+                <img
+                  src="/images/figma/raw_20.png"
+                  alt="Early bird offer"
+                  className="h-full w-full object-cover object-right transition duration-500 group-hover:scale-105"
+                />
+                <div className="absolute inset-0 flex flex-col justify-center bg-gradient-to-r from-[#eb662b] via-[#eb662b]/90 to-[#eb662b]/10 p-6 text-white">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-white/95">Enjoy upto</p>
+                  <p className="mt-1 text-3xl font-extrabold leading-none">60% OFF</p>
+                  <p className="mt-1.5 text-[11px] font-medium text-white/90">On your Booking</p>
                 </div>
               </Link>
-              <Link href="/packages?destination=paris" className="relative h-40 overflow-hidden rounded-2xl shadow-card">
-                <img src="/images/figma/raw_8.png" alt="Discover Europe" className="h-full w-full object-cover" />
-                <div className="absolute inset-0 flex flex-col justify-center bg-gradient-to-r from-navy/85 to-transparent p-6 text-white">
-                  <p className="text-xs font-semibold text-[#ffbe55]">New Season</p>
-                  <p className="mt-1 text-xl font-extrabold leading-tight">Discover The Wow<br />Of Europe</p>
+
+              {/* Card 2: Exact Figma Turkey promo art (raw_10.png already has blue curve & icons) */}
+              <Link
+                href="/packages?destination=turkey"
+                className="group relative h-40 overflow-hidden rounded-2xl shadow-card sm:h-44"
+              >
+                <img
+                  src="/images/figma/raw_10.png"
+                  alt="Turkey Tour"
+                  className="h-full w-full object-cover object-right transition duration-500 group-hover:scale-105"
+                />
+                <div className="absolute inset-y-0 left-0 flex w-[56%] flex-col justify-center p-5 text-white sm:p-6">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-white/95">20% Discount</p>
+                  <p className="mt-1 text-[17px] font-extrabold leading-snug drop-shadow-sm sm:text-lg">
+                    Are You Ready To Turkey Tour?
+                  </p>
+                </div>
+              </Link>
+
+              {/* Card 3: Discover The Wow Of Europe (Louvre) */}
+              <Link
+                href="/packages?destination=paris"
+                className="group relative h-40 overflow-hidden rounded-2xl shadow-card sm:h-44"
+              >
+                <img
+                  src="/images/figma/raw_8.png"
+                  alt="Discover Europe"
+                  className="h-full w-full object-cover object-center transition duration-500 group-hover:scale-105"
+                />
+                <div className="absolute inset-0 flex flex-col justify-center bg-gradient-to-r from-[#f8e1d4]/95 via-[#f8e1d4]/55 to-transparent p-6 text-navy">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-primary">Discover The Wow</p>
+                  <p className="mt-1 text-xl font-extrabold leading-tight">Of Europe</p>
                 </div>
               </Link>
             </div>
           </section>
         );
 
-      case "holidays-by-theme":
+      case "holidays-by-theme": {
+        const cleanThemeTitle = String(sec.title || "Holidays")
+          .replace(/\bexplore\b/gi, "")
+          .replace(/\bby\s+theme\b/gi, "")
+          .trim() || "Holidays";
         return (
-          <section key={sec.id} className="container-vt py-14">
-            <div className="section-peach overflow-hidden rounded-3xl px-6 pt-8 md:px-10">
-              <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
-                <div className="flex flex-col items-center gap-3 text-center lg:col-span-4 lg:flex-row lg:text-left">
+          <section key={sec.id} className="container-vt py-12">
+            <div className="section-peach overflow-hidden rounded-3xl px-5 pt-6 sm:px-8 md:px-10">
+              <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:gap-8">
+                {/* Left cutout woman + clean non-overlapping title */}
+                <div className="flex shrink-0 items-end justify-center gap-3 sm:gap-4 lg:w-[340px] lg:justify-start xl:w-[380px]">
                   <img
                     src={sec.image || "/images/figma/raw_9.png"}
-                    alt="Explore holidays"
-                    className="h-44 w-auto object-contain lg:h-52"
+                    alt="Explore holidays by theme"
+                    className="h-44 w-auto shrink-0 object-contain object-bottom sm:h-48 lg:h-52"
                   />
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-widest text-muted">Explore</p>
-                    <h2 className="text-2xl font-extrabold leading-tight text-primary">
-                      {sec.title || "HOLIDAYS BY THEME"}
+                  <div className="min-w-0 pb-6 sm:pb-8">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-muted">
+                      Explore
+                    </p>
+                    <h2 className="mt-0.5 text-2xl font-extrabold uppercase leading-[1.05] text-primary sm:text-[30px]">
+                      {cleanThemeTitle}
                     </h2>
+                    <p className="mt-1 text-xs font-extrabold uppercase tracking-[0.18em] text-navy">
+                      By Theme
+                    </p>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-4 pb-8 sm:grid-cols-4 lg:col-span-8">
-                  {safeThemes.slice(0, limit).map((t) => (
+
+                {/* Right 4 vertical theme cards — never overlapped */}
+                <div className="grid min-w-0 flex-1 grid-cols-2 gap-3.5 pb-7 sm:grid-cols-4 lg:py-7">
+                  {safeThemes.slice(0, Math.min(4, limit)).map((t) => (
                     <Link
                       key={t.slug}
                       href={`/packages?theme=${t.slug}`}
-                      className="group relative h-44 overflow-hidden rounded-2xl shadow-card"
+                      className="group relative h-44 overflow-hidden rounded-2xl shadow-card lg:h-48"
                     >
-                      <img src={t.image || "/images/figma/raw_11.png"} alt={t.name} className="h-full w-full object-cover transition group-hover:scale-105" />
-                      <div className="absolute inset-0 bg-gradient-to-t from-navy/85 via-transparent to-transparent" />
-                      <p className="absolute inset-x-3 bottom-3 text-xs font-bold text-white">{t.name}</p>
+                      <img
+                        src={sanitizePhoto(t.image, "/images/figma/raw_2.jpeg")}
+                        alt={t.name}
+                        className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-navy/85 via-black/15 to-transparent" />
+                      <p className="absolute inset-x-2.5 bottom-3 text-center text-xs font-extrabold leading-tight text-white drop-shadow">
+                        {t.name}
+                      </p>
                     </Link>
                   ))}
                 </div>
@@ -616,76 +967,86 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
             </div>
           </section>
         );
+      }
 
       case "solo-travelers":
         return (
-          <section key={sec.id} className="bg-navy py-16 text-white">
-            <div className="container-vt">
-              <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
-                <div className="relative lg:col-span-4">
-                  <button
-                    type="button"
-                    onClick={() => setVideoOpen(true)}
-                    aria-label="Play Travel Tips by Rebecca video"
-                    className="group relative block w-full overflow-hidden rounded-3xl text-left shadow-2xl"
-                  >
-                    <img
-                      src={sec.image || "/images/figma/raw_12.jpeg"}
-                      alt="Travel tips by Rebecca"
-                      className="h-[380px] w-full object-cover transition duration-500 group-hover:scale-105"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <div className="flex h-16 w-16 items-center justify-center rounded-full bg-primary text-white shadow-pill transition group-hover:scale-110">
-                        <FontAwesomeIcon icon={faPlay} className="ml-1 h-6 w-6" aria-hidden="true" />
-                      </div>
+          <section key={sec.id} className="container-vt py-12">
+            <div className="relative grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
+              {/* Left overlapping vertical video card matching Figma */}
+              <div className="relative z-10 lg:col-span-4 lg:-mr-12">
+                <button
+                  type="button"
+                  onClick={() => setVideoOpen(true)}
+                  aria-label="Play Travel Tips by Rebecca video"
+                  className="group relative block w-full overflow-hidden rounded-3xl text-left shadow-2xl"
+                >
+                  <img
+                    src={sec.image || "/images/figma/raw_12.jpeg"}
+                    alt="Travel tips by Rebecca"
+                    className="h-[340px] w-full object-cover transition duration-500 group-hover:scale-105 sm:h-[380px]"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary text-white shadow-pill transition group-hover:scale-110">
+                      <FontAwesomeIcon icon={faPlay} className="ml-0.5 h-5 w-5" aria-hidden="true" />
                     </div>
-                    <p className="absolute bottom-5 left-5 text-lg font-extrabold italic">
-                      Travel Tips By Rebecca
-                    </p>
-                  </button>
+                  </div>
+                  <p className="font-display absolute bottom-5 left-5 right-5 text-xl font-bold italic text-white">
+                    Travel Tips By Rebecca
+                  </p>
+                </button>
+                <div className="mt-3 flex items-center justify-center gap-1.5" aria-hidden="true">
+                  <span className="h-1.5 w-6 rounded-full bg-primary" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#d5dae6]" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#d5dae6]" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#d5dae6]" />
                 </div>
+              </div>
 
-                <div className="lg:col-span-8">
-                  <p className="text-xs font-bold uppercase tracking-widest text-primary">
-                    {sec.badge || "For Solo Travelers"}
-                  </p>
-                  <h2 className="mt-2 text-3xl font-extrabold sm:text-4xl">
-                    {sec.title || "Discover the World, specially curated for you!"}
-                  </h2>
-                  <p className="mt-3 max-w-xl text-sm text-white/70">
-                    {sec.subtitle || "Handpicked solo-friendly journeys with safe boutique stays, small-group excursions, and 24×7 travel concierge right in your pocket."}
-                  </p>
+              {/* Right floating dark navy card */}
+              <div className="rounded-3xl bg-navy p-7 text-white shadow-2xl sm:p-10 lg:col-span-8 lg:pl-20">
+                <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
+                  {sec.badge || "For Solo Travelers"}
+                </p>
+                <h2 className="font-display mt-2 text-2xl font-bold italic leading-snug sm:text-3xl md:text-[34px]">
+                  {sec.title || "Discover the World, specially curated for you!"}
+                </h2>
+                <p className="mt-2.5 max-w-xl text-xs leading-relaxed text-white/75 sm:text-sm">
+                  {sec.subtitle || "Make the best of your solo journey with safe boutique stays, small-group experiences, and 24×7 travel concierge support."}
+                </p>
 
-                  <div className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-3">
-                    {[
-                      { name: "Paris", tours: "118 Tours", img: "/images/figma/raw_2.jpeg", slug: "paris" },
-                      { name: "Singapore", tours: "109 Tours", img: "/images/figma/raw_4.jpeg", slug: "singapore" },
-                      { name: "Phuket", tours: "214 Tours", img: "/images/figma/raw_20.png", slug: "phuket" },
-                    ].slice(0, limit).map((c) => (
+                <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {[
+                    { name: "Paris", tours: "118+ Tours", price: "₹46,999", img: "/images/figma/raw_2.jpeg", slug: "paris" },
+                    { name: "Singapore", tours: "109+ Tours", price: "₹52,999", img: "/images/figma/raw_4.jpeg", slug: "singapore" },
+                    { name: "Phuket", tours: "214+ Tours", price: "₹34,999", img: "/images/figma/raw_20.png", slug: "phuket" },
+                  ]
+                    .slice(0, Math.min(3, limit))
+                    .map((c) => (
                       <Link
                         key={c.name}
                         href={`/packages?destination=${c.slug}`}
-                        className="flex items-center gap-3 rounded-2xl bg-white p-3 text-navy transition hover:-translate-y-0.5"
+                        className="flex items-center gap-3 rounded-2xl bg-white p-2.5 text-navy shadow-card transition hover:-translate-y-0.5"
                       >
-                        <img src={c.img} alt={c.name} className="h-16 w-16 rounded-full object-cover" />
-                        <div>
-                          <p className="font-bold">{c.name}</p>
-                          <p className="text-xs text-muted">{c.tours}</p>
+                        <img src={c.img} alt={c.name} className="h-14 w-14 shrink-0 rounded-full object-cover" />
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-extrabold">{c.name}</p>
+                          <p className="text-[10px] text-muted">{c.tours}</p>
+                          <p className="text-[10px] font-bold text-primary">From {c.price}</p>
                         </div>
                       </Link>
                     ))}
-                  </div>
+                </div>
 
-                  <div className="mt-7 flex flex-wrap items-center gap-4">
-                    <button type="button" onClick={() => openEnquiry("Solo Travel")} className="btn-primary">
-                      {sec.ctaText || "Enquire Now"}
-                    </button>
-                    <span className="text-sm text-white/60">or</span>
-                    <a href="tel:+911234578901" className="inline-flex items-center gap-2 text-sm font-bold text-white hover:text-primary">
-                      <FontAwesomeIcon icon={faPhone} className="h-4 w-4 text-primary" aria-hidden="true" /> +91 12345 78901
-                    </a>
-                  </div>
+                <div className="mt-6 flex flex-wrap items-center gap-4">
+                  <button type="button" onClick={() => openEnquiry("Solo Travel")} className="btn-primary min-h-[40px] px-6 text-xs">
+                    {sec.ctaText || "Enquire Now"}
+                  </button>
+                  <span className="text-xs text-white/60">or</span>
+                  <a href="tel:+911234578901" className="inline-flex items-center gap-2 text-xs font-bold text-white hover:text-primary sm:text-sm">
+                    <FontAwesomeIcon icon={faPhone} className="h-3.5 w-3.5 text-primary" aria-hidden="true" /> +91 12345 78901
+                  </a>
                 </div>
               </div>
             </div>
@@ -694,31 +1055,65 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
 
       case "activities-middle-east":
         return (
-          <section key={sec.id} className="container-vt py-14">
-            <h2 className="mb-6 text-2xl font-extrabold text-navy">Popular Activities</h2>
+          <section key={sec.id} className="container-vt py-10">
+            <h2 className="mb-5 text-xl font-extrabold text-navy sm:text-2xl">Popular Activities</h2>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
               {safeActivities.slice(0, Math.min(6, limit)).map((act) => (
-                <Link key={act.name} href="/packages?theme=adventure" className="group relative h-44 overflow-hidden rounded-2xl shadow-card">
-                  <img src={act.image || "/images/figma/raw_12.png"} alt={act.name} className="h-full w-full object-cover transition group-hover:scale-105" />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
-                  <div className="absolute inset-x-3 bottom-3 text-white">
-                    <p className="line-clamp-1 text-xs font-bold">{act.category}</p>
-                    <p className="text-[10px] text-white/75">{act.city}</p>
+                <Link
+                  key={act.name}
+                  href="/packages?theme=adventure"
+                  className="group relative h-40 overflow-hidden rounded-2xl shadow-card"
+                >
+                  <img
+                    src={act.image || "/images/figma/raw_12.png"}
+                    alt={act.name}
+                    className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
+                  <div className="absolute inset-x-3 bottom-3 text-center text-white">
+                    <p className="line-clamp-1 text-xs font-bold">{act.category || act.name}</p>
+                    <p className="text-[10px] text-white/80">{act.city}</p>
                   </div>
                 </Link>
               ))}
             </div>
 
-            <h2 className="mb-6 mt-14 text-2xl font-extrabold text-navy">{sec.title || "Discover Middle East"}</h2>
-            <div className="grid grid-cols-3 gap-4 sm:grid-cols-4 md:grid-cols-7">
-              {middleEastCircles.slice(0, limit).map((c) => (
-                <Link key={c.name} href={`/packages?destination=${c.slug}`} className="group flex flex-col items-center gap-2.5 text-center">
-                  <div className="relative h-24 w-24 overflow-hidden rounded-full border-4 border-white shadow-card sm:h-28 sm:w-28">
-                    <img src={c.img} alt={c.name} className="h-full w-full object-cover transition duration-300 group-hover:scale-110" />
-                  </div>
-                  <span className="text-xs font-bold text-navy group-hover:text-primary">{c.name}</span>
-                </Link>
-              ))}
+            <div className="discover-box relative mt-12 rounded-3xl px-5 py-7 sm:px-8">
+              <div className="mb-5 flex items-center justify-between gap-3">
+                <h2 className="text-xl font-extrabold text-navy sm:text-2xl">
+                  {sec.title || "Discover Middle East"}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => scrollRow(meRef, 1)}
+                  aria-label="Scroll Middle East destinations"
+                  className="hidden h-9 w-9 items-center justify-center rounded-full bg-primary text-white shadow-sm hover:bg-primary-hover sm:inline-flex"
+                >
+                  <FontAwesomeIcon icon={faChevronRight} className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+              <div
+                ref={meRef}
+                className="no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto pb-1 lg:grid lg:grid-cols-7 lg:gap-4 lg:overflow-visible"
+              >
+                {middleEastCircles.slice(0, 7).map((c) => (
+                  <Link
+                    key={c.name}
+                    href={`/packages?destination=${c.slug}`}
+                    className="group relative h-28 w-28 shrink-0 snap-start overflow-hidden rounded-full border-4 border-white shadow-card sm:h-32 sm:w-32 lg:aspect-square lg:h-auto lg:w-full"
+                  >
+                    <img
+                      src={c.img}
+                      alt={c.name}
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-110"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
+                    <span className="absolute inset-x-2 bottom-3 text-center text-[11px] font-extrabold leading-tight text-white drop-shadow">
+                      {c.name}
+                    </span>
+                  </Link>
+                ))}
+              </div>
             </div>
           </section>
         );
@@ -726,79 +1121,108 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
       case "why-choose-us":
         return (
           <section key={sec.id} className="container-vt py-12">
-            <h2 className="text-2xl font-extrabold text-navy md:text-[28px]">
-              {sec.title || "Why Choose NIMO-Travels"}
+            <h2 className="text-xl font-extrabold text-navy sm:text-2xl md:text-[26px]">
+              Why Choose <span className="brush-highlight text-lg sm:text-xl">NIMO-Travels</span>
             </h2>
-            {sec.subtitle && <p className="mt-1 text-sm text-muted">{sec.subtitle}</p>}
+            {sec.subtitle && <p className="mt-2 text-xs text-muted sm:text-sm">{sec.subtitle}</p>}
             <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
               {[
                 { icon: "/svg/figma/ticket.svg", title: "Ultimate flexibility", desc: "You're in control, with free cancellation and payment options to satisfy any plan or budget." },
                 { icon: "/svg/figma/balloon.svg", title: "Memorable experiences", desc: "Browse and book tours and activities so incredible, you'll want to tell your friends." },
                 { icon: "/svg/figma/diamond.svg", title: "Quality at our core", desc: "High-quality standards. Verified stays. Thousands of happy international travelers." },
                 { icon: "/svg/figma/medal.svg", title: "Award-winning support", desc: "New price? New plan? No problem. Our dedicated experts are here to help, 24/7." },
-              ].slice(0, limit).map((item) => (
-                <div key={item.title} className="rounded-2xl border border-[#f0f2f7] bg-white p-6 transition hover:shadow-card">
-                  <img src={item.icon} alt={item.title} className="h-14 w-14" />
-                  <h3 className="mt-4 text-base font-bold text-navy">{item.title}</h3>
-                  <p className="mt-2 text-xs leading-relaxed text-gray-600">{item.desc}</p>
-                </div>
-              ))}
+              ]
+                .slice(0, limit)
+                .map((item) => (
+                  <div key={item.title} className="rounded-2xl p-4 transition hover:bg-[#fafbfe]">
+                    <img src={item.icon} alt={item.title} className="h-14 w-14" />
+                    <h3 className="mt-4 text-sm font-extrabold text-navy sm:text-[15px]">{item.title}</h3>
+                    <p className="mt-1.5 text-xs leading-relaxed text-gray-600">{item.desc}</p>
+                  </div>
+                ))}
             </div>
           </section>
         );
 
       case "cta-banner":
         return (
-          <section key={sec.id} className="container-vt py-8">
-            <div className="grid grid-cols-1 overflow-hidden rounded-3xl bg-primary text-white shadow-card md:grid-cols-2">
-              <div className="flex flex-col justify-center p-8 sm:p-12">
-                <h3 className="text-2xl font-extrabold sm:text-3xl">
+          <section key={sec.id} className="container-vt py-6">
+            <div className="grid grid-cols-1 overflow-hidden rounded-3xl bg-primary text-white shadow-card md:grid-cols-12">
+              <div className="flex flex-col justify-center p-8 sm:p-11 md:col-span-6">
+                <h3 className="text-2xl font-extrabold leading-tight sm:text-3xl">
                   {sec.title || "Lets Make Your Next Holiday Amazing"}
                 </h3>
-                <p className="mt-2 text-sm text-white/85">
+                <p className="mt-2 text-xs text-white/90 sm:text-sm">
                   {sec.subtitle || "Customize your multi-city route, pick dream stays, and get an instant quote."}
                 </p>
                 <div className="mt-6">
-                  <Link href={sec.ctaLink || "/plan-trip"} className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-2.5 text-sm font-bold text-primary transition hover:bg-peach">
-                    {sec.ctaText || "Plan Your Trip"} <FontAwesomeIcon icon={faArrowRight} className="h-4 w-4" aria-hidden="true" />
+                  <Link
+                    href={sec.ctaLink || "/plan-trip"}
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-white px-6 py-2.5 text-xs font-bold text-primary transition hover:bg-peach sm:text-sm"
+                  >
+                    {sec.ctaText || "Book Now"} <FontAwesomeIcon icon={faArrowRight} className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>
                 </div>
               </div>
-              <img
-                src={sec.image || "/images/figma/raw_19.png"}
-                alt="Amazing holiday"
-                className="h-60 w-full object-cover md:h-full"
-              />
+              <div className="md:col-span-6">
+                <img
+                  src={sanitizePhoto(sec.image, "/images/figma/raw_19.png")}
+                  alt="Amazing holiday destination"
+                  className="h-60 w-full object-cover md:h-full"
+                />
+              </div>
             </div>
           </section>
         );
 
       case "testimonials":
         return (
-          <section key={sec.id} className="section-peach py-16">
-            <div className="container-vt text-center">
-              <p className="text-xs font-bold uppercase tracking-widest text-primary">
+          <section key={sec.id} className="section-peach relative overflow-hidden py-16 md:py-20">
+            {/* Decorative floating avatars matching Figma on desktop */}
+            {FLOATING_AVATARS.map((av, i) => (
+              <img
+                key={i}
+                src={av.src}
+                alt=""
+                aria-hidden="true"
+                className={`pointer-events-none absolute hidden rounded-full border-4 border-white object-cover shadow-card lg:block ${av.pos}`}
+              />
+            ))}
+
+            <div className="container-vt relative z-10 text-center">
+              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
                 {sec.badge || "Testimonials"}
               </p>
-              <h2 className="mt-1 text-2xl font-extrabold text-navy md:text-3xl">
-                {sec.title || "Trusted by over 40,000 worldwide customers"}
+              <h2 className="mt-1.5 text-2xl font-extrabold text-navy md:text-[30px]">
+                {sec.title || "Trusted by over 40,000 worldwide customer"}
               </h2>
 
               {activeTestimonial && (
-                <div className="relative mx-auto mt-10 max-w-2xl rounded-3xl bg-white p-8 shadow-card sm:p-10">
-                  <FontAwesomeIcon icon={faQuoteLeft} className="mx-auto mb-3 h-8 w-8 text-primary/30" aria-hidden="true" />
-                  <p className="text-base leading-relaxed text-gray-700">
-                    &ldquo;{activeTestimonial.quote}&rdquo;
+                <div className="relative mx-auto mt-10 max-w-2xl rounded-3xl bg-white px-8 pb-12 pt-9 shadow-card sm:px-12">
+                  <FontAwesomeIcon
+                    icon={faQuoteLeft}
+                    className="absolute left-6 top-6 h-6 w-6 text-primary/70"
+                    aria-hidden="true"
+                  />
+                  <FontAwesomeIcon
+                    icon={faQuoteRight}
+                    className="absolute bottom-6 right-6 h-6 w-6 text-primary/70"
+                    aria-hidden="true"
+                  />
+
+                  <p className="text-sm leading-relaxed text-gray-700 sm:text-base">
+                    {activeTestimonial.quote}
                   </p>
-                  <div className="mt-6 flex flex-col items-center">
-                    <img
-                      src={activeTestimonial.avatar || "/images/figma/raw_1.jpeg"}
-                      alt={activeTestimonial.authorName}
-                      className="h-14 w-14 rounded-full object-cover ring-4 ring-peach"
-                    />
-                    <p className="mt-3 text-sm font-bold text-navy">{activeTestimonial.authorName}</p>
-                    <p className="text-xs text-muted">{activeTestimonial.authorRole}</p>
-                  </div>
+                  <p className="mt-5 text-sm font-extrabold text-navy">{activeTestimonial.authorName}</p>
+                  <p className="text-[11px] text-muted">{activeTestimonial.authorRole}</p>
+
+                  {/* Bottom overlapping avatar */}
+                  <img
+                    src={activeTestimonial.avatar || "/images/figma/raw_1.jpeg"}
+                    alt={activeTestimonial.authorName}
+                    className="absolute -bottom-8 left-1/2 h-16 w-16 -translate-x-1/2 rounded-full border-4 border-white object-cover shadow-card"
+                  />
+
                   {safeTestimonials.length > 1 && (
                     <>
                       <button
@@ -807,63 +1231,71 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
                           setTestimonialIdx((i) => (i - 1 + safeTestimonials.length) % safeTestimonials.length)
                         }
                         aria-label="Previous testimonial"
-                        className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full border border-[#eceef4] bg-white p-2 shadow hover:text-primary sm:-left-5"
+                        className="absolute left-2 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-[#eceef4] bg-white text-navy shadow hover:text-primary sm:-left-5"
                       >
-                        <FontAwesomeIcon icon={faChevronLeft} className="h-4 w-4" aria-hidden="true" />
+                        <FontAwesomeIcon icon={faChevronLeft} className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
                         onClick={() => setTestimonialIdx((i) => (i + 1) % safeTestimonials.length)}
                         aria-label="Next testimonial"
-                        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full border border-[#eceef4] bg-white p-2 shadow hover:text-primary sm:-right-5"
+                        className="absolute right-2 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-[#eceef4] bg-white text-navy shadow hover:text-primary sm:-right-5"
                       >
-                        <FontAwesomeIcon icon={faChevronRight} className="h-4 w-4" aria-hidden="true" />
+                        <FontAwesomeIcon icon={faChevronRight} className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </>
                   )}
                 </div>
               )}
+
+              <div className="mt-12">
+                <Link href="/testimonials" className="text-xs font-bold text-primary hover:underline">
+                  View All →
+                </Link>
+              </div>
             </div>
           </section>
         );
 
       case "travel-logs":
         return (
-          <section key={sec.id} className="container-vt py-16">
-            <div className="mb-8 flex items-end justify-between">
+          <section key={sec.id} className="container-vt py-14">
+            <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
               <div>
-                <h2 className="text-2xl font-extrabold text-navy md:text-[28px]">
+                <h2 className="text-xl font-extrabold text-navy sm:text-2xl md:text-[26px]">
                   {sec.title || "Travel Log Articles"}
                 </h2>
-                <p className="mt-1 text-sm text-muted">
+                <p className="mt-1 text-xs text-muted sm:text-sm">
                   {sec.subtitle || "Stories, itineraries, and insider tips for your next adventure."}
                 </p>
               </div>
-              <Link href={sec.ctaLink || "/blogs"} className="text-sm font-semibold text-primary hover:underline">
+              <Link href={sec.ctaLink || "/blogs"} className="text-xs font-semibold text-primary hover:underline">
                 {sec.ctaText || "View All"} →
               </Link>
             </div>
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
               {safeBlogs.slice(0, limit).map((blog) => (
-                <Link key={blog.slug} href={`/blogs/${blog.slug}`} className="card-vt group overflow-hidden">
-                  <div className="relative h-56 overflow-hidden">
-                    <img
-                      src={blog.coverImage || "/images/figma/raw_11.png"}
-                      alt={blog.title}
-                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                    />
-                    <span className="absolute left-4 top-4 rounded-full bg-white px-3 py-1 text-[11px] font-bold text-navy shadow">
-                      {blog.category}
-                    </span>
-                  </div>
-                  <div className="p-5">
-                    <p className="text-[11px] text-muted">
+                <Link
+                  key={blog.slug}
+                  href={`/blogs/${blog.slug}`}
+                  className="group relative h-64 overflow-hidden rounded-2xl shadow-card sm:h-72"
+                >
+                  <img
+                    src={blog.coverImage || "/images/figma/raw_11.png"}
+                    alt={blog.title}
+                    className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
+                  <span className="absolute left-4 top-4 rounded-full bg-white px-3 py-1 text-[10px] font-bold text-navy shadow">
+                    {blog.category}
+                  </span>
+                  <div className="absolute inset-x-4 bottom-4 text-white">
+                    <p className="text-[10px] font-medium text-white/80">
                       {blog.publishedAt} • By {blog.authorName}
                     </p>
-                    <h3 className="mt-2 line-clamp-2 text-base font-bold text-navy group-hover:text-primary">
+                    <h3 className="mt-1 line-clamp-2 text-sm font-extrabold leading-snug sm:text-[15px]">
                       {blog.title}
                     </h3>
-                    <p className="mt-2 line-clamp-2 text-xs text-gray-600">{blog.excerpt}</p>
                   </div>
                 </Link>
               ))}
@@ -877,7 +1309,7 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
   };
 
   return (
-    <div className="bg-white">
+    <div className="overflow-x-hidden bg-white">
       {orderedSections.map((sec) => renderSection(sec))}
 
       {/* Travel Tips Video Preview Modal */}
@@ -915,7 +1347,10 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
                 </p>
                 <button
                   type="button"
-                  onClick={() => { setVideoOpen(false); openEnquiry("Solo Travel"); }}
+                  onClick={() => {
+                    setVideoOpen(false);
+                    openEnquiry("Solo Travel");
+                  }}
                   className="btn-primary mt-5"
                 >
                   Plan a Solo Trip
