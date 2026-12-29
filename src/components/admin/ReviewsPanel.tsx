@@ -10,6 +10,7 @@ import {
   faPenToSquare,
   faRotate,
   faQuoteLeft,
+  faClock,
 } from "@fortawesome/free-solid-svg-icons";
 import { ImageUploadField } from "./ImageUploadField";
 import { TravelLoader } from "@/components/TravelLoader";
@@ -54,6 +55,8 @@ export function ReviewsPanel({ showToast, onRequestDelete }: Props) {
   const [reviews, setReviews] = useState<any[]>([]);
   const [testimonials, setTestimonials] = useState<any[]>([]);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [form, setForm] = useState({ ...EMPTY_TESTIMONIAL });
 
   const loadData = async () => {
@@ -77,22 +80,82 @@ export function ReviewsPanel({ showToast, onRequestDelete }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const filteredReviews = useMemo(
-    () => reviews.filter((r) => statusFilter === "all" || r?.status === statusFilter),
-    [reviews, statusFilter]
-  );
+  const statusCounts = useMemo(() => {
+    const counts = { all: reviews.length, approved: 0, pending: 0, rejected: 0 };
+    for (const r of reviews) {
+      const s = String(r?.status ?? "pending");
+      if (s === "approved") counts.approved += 1;
+      else if (s === "rejected") counts.rejected += 1;
+      else counts.pending += 1;
+    }
+    return counts;
+  }, [reviews]);
 
-  const moderateReview = async (id: string, status: "approved" | "rejected") => {
-    const res = await fetch("/api/admin/reviews", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: "review", id, status }),
+  const pendingCount = statusCounts.pending;
+
+  const filteredReviews = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return reviews.filter((r) => {
+      if (statusFilter !== "all" && r?.status !== statusFilter) return false;
+      if (!q) return true;
+      return `${r?.authorName ?? ""} ${r?.packageSlug ?? ""} ${r?.title ?? ""} ${r?.comment ?? ""}`
+        .toLowerCase()
+        .includes(q);
     });
-    if (res.ok) {
-      showToast(`Review ${status}!`);
-      loadData();
-    } else {
-      showToast("Moderation failed", "error");
+  }, [reviews, statusFilter, searchQuery]);
+
+  const moderateReview = async (id: string, status: "approved" | "rejected" | "pending") => {
+    if (!id || busyId) return;
+    setBusyId(id);
+    try {
+      const res = await fetch("/api/admin/reviews", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "review", id, status }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(String(data?.error || "Moderation failed"), "error");
+        return;
+      }
+      // Update row immediately without flashing the whole loader
+      setReviews((prev) =>
+        prev.map((r) => (r._id === id ? { ...r, status: data?.item?.status ?? status } : r))
+      );
+      const avg = Number(data?.packageRating?.avg) || 0;
+      const count = Number(data?.packageRating?.count) || 0;
+      const ratingNote =
+        count > 0
+          ? ` Package rating: ${avg.toFixed(1)}/5 (${count} approved).`
+          : " Package now has 0 approved reviews.";
+      showToast(`Review marked ${status}!${ratingNote}`);
+    } catch {
+      showToast("Network error while moderating review", "error");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const approveAllPending = async () => {
+    const pendings = reviews.filter((r) => r?.status === "pending");
+    if (pendings.length === 0 || busyId) return;
+    setBusyId("__bulk__");
+    let okCount = 0;
+    try {
+      for (const r of pendings) {
+        const res = await fetch("/api/admin/reviews", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kind: "review", id: r._id, status: "approved" }),
+        });
+        if (res.ok) okCount += 1;
+      }
+      showToast(`Approved ${okCount} pending review${okCount === 1 ? "" : "s"}!`);
+      await loadData();
+    } catch {
+      showToast("Could not approve all pending reviews", "error");
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -148,6 +211,11 @@ export function ReviewsPanel({ showToast, onRequestDelete }: Props) {
           }`}
         >
           Package Reviews ({reviews.length})
+          {pendingCount > 0 && (
+            <span className="ml-1.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+              {pendingCount}
+            </span>
+          )}
         </button>
         <button
           type="button"
@@ -162,19 +230,38 @@ export function ReviewsPanel({ showToast, onRequestDelete }: Props) {
 
       {tab === "reviews" ? (
         <div className="space-y-3">
-          <div className="flex flex-wrap gap-2">
-            {["all", "approved", "pending", "rejected"].map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStatusFilter(st)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-bold capitalize ${
-                  statusFilter === st ? "bg-navy text-white" : "bg-white text-navy hover:bg-peach"
-                }`}
-              >
-                {st}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {(["all", "approved", "pending", "rejected"] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatusFilter(st)}
+                  className={`min-h-[34px] rounded-full px-3.5 py-1.5 text-xs font-bold capitalize transition ${
+                    statusFilter === st ? "bg-navy text-white" : "bg-white text-navy hover:bg-peach"
+                  }`}
+                >
+                  {st} ({statusCounts[st]})
+                </button>
+              ))}
+              {pendingCount > 0 && (
+                <button
+                  type="button"
+                  disabled={busyId === "__bulk__"}
+                  onClick={() => void approveAllPending()}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  <FontAwesomeIcon icon={faCheck} className="h-3 w-3" aria-hidden="true" />
+                  {busyId === "__bulk__" ? "Approving..." : `Approve All Pending (${pendingCount})`}
+                </button>
+              )}
+            </div>
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search author, package, comment..."
+              className="min-h-[34px] w-full rounded-full border border-[#e3e6ee] bg-white px-4 text-xs outline-none focus:border-primary sm:w-64"
+            />
           </div>
 
           <div className="card-vt divide-y divide-[#f0f2f7]">
@@ -192,9 +279,14 @@ export function ReviewsPanel({ showToast, onRequestDelete }: Props) {
                         <FontAwesomeIcon icon={faStar} className="h-3 w-3" aria-hidden="true" />
                         {r.rating}/5
                       </span>
-                      <span className="rounded-full bg-[#f3f5fa] px-2 py-0.5 text-[10px] font-semibold text-muted">
-                        {r.packageSlug}
-                      </span>
+                      <a
+                        href={`/packages/${r.packageSlug}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-full bg-[#f3f5fa] px-2.5 py-0.5 text-[10px] font-semibold text-primary hover:underline"
+                      >
+                        {r.packageSlug} ↗
+                      </a>
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-bold capitalize ${
                           r.status === "approved"
@@ -210,36 +302,61 @@ export function ReviewsPanel({ showToast, onRequestDelete }: Props) {
                     {r.title && <p className="font-semibold text-navy">{r.title}</p>}
                     <p className="text-gray-600">{r.comment}</p>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    {r.status !== "approved" && (
+                      <button
+                        type="button"
+                        disabled={busyId === r._id || busyId === "__bulk__"}
+                        onClick={() => void moderateReview(r._id, "approved")}
+                        aria-label="Approve review"
+                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-emerald-600 px-3.5 py-1 text-[11px] font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        <FontAwesomeIcon icon={faCheck} className="h-3 w-3" aria-hidden="true" />
+                        {busyId === r._id ? "Saving..." : "Approve"}
+                      </button>
+                    )}
+                    {r.status !== "rejected" && (
+                      <button
+                        type="button"
+                        disabled={busyId === r._id || busyId === "__bulk__"}
+                        onClick={() => void moderateReview(r._id, "rejected")}
+                        aria-label="Reject review"
+                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3.5 py-1 text-[11px] font-bold text-rose-700 transition hover:bg-rose-600 hover:text-white disabled:opacity-50"
+                      >
+                        <FontAwesomeIcon icon={faXmark} className="h-3 w-3" aria-hidden="true" />
+                        {busyId === r._id ? "Saving..." : "Reject"}
+                      </button>
+                    )}
+                    {r.status !== "pending" && (
+                      <button
+                        type="button"
+                        disabled={busyId === r._id || busyId === "__bulk__"}
+                        onClick={() => void moderateReview(r._id, "pending")}
+                        title="Move back to Pending"
+                        aria-label="Move review back to pending"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[#e3e6ee] bg-white px-3 py-1 text-[11px] font-semibold text-muted transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800 disabled:opacity-50"
+                      >
+                        <FontAwesomeIcon icon={faClock} className="h-2.5 w-2.5" aria-hidden="true" />
+                        Pending
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => moderateReview(r._id, "approved")}
-                      aria-label="Approve review"
-                      className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-green-50 px-3 py-1 text-[11px] font-bold text-green-700 hover:bg-green-600 hover:text-white"
-                    >
-                      <FontAwesomeIcon icon={faCheck} className="h-3 w-3" aria-hidden="true" />
-                      Approve
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => moderateReview(r._id, "rejected")}
-                      aria-label="Reject review"
-                      className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-[11px] font-bold text-amber-700 hover:bg-amber-600 hover:text-white"
-                    >
-                      <FontAwesomeIcon icon={faXmark} className="h-3 w-3" aria-hidden="true" />
-                      Reject
-                    </button>
-                    <button
-                      type="button"
+                      disabled={busyId === r._id}
                       aria-label="Delete review"
                       onClick={() =>
                         onRequestDelete(`review by "${r.authorName}"`, async () => {
                           const res = await fetch(`/api/admin/reviews?kind=review&id=${r._id}`, { method: "DELETE" });
-                          if (res.ok) { showToast("Review deleted"); loadData(); }
-                          else showToast("Admin role required", "error");
+                          if (res.ok) {
+                            setReviews((prev) => prev.filter((item) => item._id !== r._id));
+                            showToast("Review deleted");
+                          } else {
+                            const d = await res.json().catch(() => ({}));
+                            showToast(String(d?.error || "Admin role required"), "error");
+                          }
                         })
                       }
-                      className="inline-flex min-h-[32px] items-center rounded-full bg-red-50 px-2.5 py-1 text-red-600 hover:bg-red-600 hover:text-white"
+                      className="inline-flex min-h-[34px] items-center rounded-full bg-red-50 px-2.5 py-1 text-red-600 transition hover:bg-red-600 hover:text-white disabled:opacity-50"
                     >
                       <FontAwesomeIcon icon={faTrash} className="h-3 w-3" aria-hidden="true" />
                     </button>

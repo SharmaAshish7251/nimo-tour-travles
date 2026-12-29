@@ -10,6 +10,7 @@ export const CACHE_TAGS = {
   reviews: "vt-reviews",
   settings: "vt-settings",
   pages: "vt-pages",
+  instagram: "vt-instagram",
 } as const;
 
 export const CACHE_TTL = {

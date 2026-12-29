@@ -2,7 +2,12 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { requireAdminSession } from "@/lib/adminAuth";
 import { logAdminAction } from "@/lib/audit";
-import { escapeHtml, sendEmailNotification } from "@/lib/notifications";
+import {
+  buildEnquiryReplyEmail,
+  buildStatusUpdateEmail,
+  getEmailBrandContext,
+} from "@/lib/emailTemplates";
+import { sendEmailNotification } from "@/lib/notifications";
 import { BOOKING_STATUSES, isValidObjectId, PAYMENT_STATUSES } from "@/lib/validators";
 import { Booking } from "@/models";
 
@@ -88,17 +93,28 @@ export async function PATCH(
       : updated.referenceCode;
     await logAdminAction(auth.session, "update", "booking", summary);
     if (body?.addMessage && updated.customerEmail) {
-      void sendEmailNotification({
-        to: String(updated.customerEmail),
-        subject: `Update on your booking ${updated.referenceCode}`,
-        html: `<p>Hi ${escapeHtml(updated.customerName)},</p><p>${escapeHtml(String(body.addMessage).trim())}</p><p>— ${escapeHtml(auth.session.name)}, NIMO-Travels</p>`,
+      const brand = await getEmailBrandContext();
+      const { subject, html } = buildEnquiryReplyEmail(brand, {
+        customerName: String(updated.customerName || "Traveler"),
+        referenceCode: String(updated.referenceCode || ""),
+        tripTitle: String(updated.title || "Custom Holiday"),
+        message: String(body.addMessage).trim(),
+        agentName: auth.session.name,
+        kind: "booking",
       });
+      void sendEmailNotification({ to: String(updated.customerEmail), subject, html });
     } else if (body?.status && updated.customerEmail) {
-      void sendEmailNotification({
-        to: String(updated.customerEmail),
-        subject: `Booking ${updated.referenceCode} status: ${updated.status}`,
-        html: `<p>Hi ${escapeHtml(updated.customerName)},</p><p>Your booking <strong>${escapeHtml(updated.title)}</strong> (${escapeHtml(updated.referenceCode)}) is now <strong>${escapeHtml(updated.status)}</strong>.</p>`,
+      const brand = await getEmailBrandContext();
+      const { subject, html } = buildStatusUpdateEmail(brand, {
+        customerName: String(updated.customerName || "Traveler"),
+        kind: "booking",
+        referenceCode: String(updated.referenceCode || ""),
+        tripTitle: String(updated.title || "Custom Holiday"),
+        status: String(updated.status || ""),
+        routeSummary: String(updated.routeSummary || ""),
+        startDate: String(updated.startDate || ""),
       });
+      void sendEmailNotification({ to: String(updated.customerEmail), subject, html });
     }
     return NextResponse.json({ booking: updated });
   } catch {

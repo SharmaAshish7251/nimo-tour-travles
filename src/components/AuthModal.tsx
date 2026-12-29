@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faXmark } from "@fortawesome/free-solid-svg-icons";
 import { useApp } from "@/components/AppProvider";
 
 export function AuthModal() {
+  const router = useRouter();
+  const pathname = usePathname();
   const { authModal, closeAuthModal, openAuthModal, setUser, showToast } = useApp();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -31,11 +34,24 @@ export function AuthModal() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Something went wrong");
+        setError(String(data?.error || "Something went wrong"));
       } else {
-        setUser(data.user);
-        showToast(isLogin ? `Welcome back, ${data.user.name}!` : "Account created!");
+        const signedInUser = data?.user ?? null;
+        setUser(signedInUser);
+        showToast(
+          isLogin
+            ? `Welcome back, ${signedInUser?.name || "Traveler"}!`
+            : "Account created!"
+        );
         closeAuthModal();
+        const role = String(signedInUser?.role ?? "").toLowerCase();
+        if (
+          isLogin &&
+          (role === "admin" || role === "agent") &&
+          !pathname?.startsWith("/admin")
+        ) {
+          router.push("/admin");
+        }
       }
     } catch {
       setError("Network error. Please try again.");

@@ -2,6 +2,7 @@ export type AdminSection =
   | "dashboard"
   | "enquiries"
   | "bookings"
+  | "advisor"
   | "packages"
   | "catalog"
   | "destinations"
@@ -9,9 +10,11 @@ export type AdminSection =
   | "pages"
   | "layout"
   | "cms"
+  | "instagram"
   | "reviews"
   | "users"
-  | "settings";
+  | "settings"
+  | "profile";
 
 export const ENQUIRY_STATUS_STYLE: Record<string, string> = {
   pending: "bg-amber-50 text-amber-700 border-amber-200",

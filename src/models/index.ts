@@ -8,5 +8,14 @@ export { Package } from "./Package";
 export { CustomTrip } from "./CustomTrip";
 export { Booking } from "./Booking";
 export { Enquiry } from "./Enquiry";
-export { Blog, Faq, Testimonial, Review, Setting } from "./Content";
+export {
+  Blog,
+  Faq,
+  Testimonial,
+  Review,
+  Setting,
+  InstagramPost,
+  NewsletterSubscriber,
+  AiConversation,
+} from "./Content";
 export { PageConfig } from "./PageConfig";

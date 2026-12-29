@@ -1,10 +1,41 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { connectDB } from "@/lib/db";
 import { requireAdminSession } from "@/lib/adminAuth";
-import { Review, Testimonial } from "@/models";
+import { Package, Review, Testimonial } from "@/models";
 import { CACHE_TAGS, revalidateCacheTags } from "@/lib/cache";
 import { logAdminAction } from "@/lib/audit";
 import { isValidObjectId } from "@/lib/validators";
+
+async function recalculatePackageRating(packageSlug: string): Promise<{ avg: number; count: number }> {
+  const slug = String(packageSlug ?? "").trim();
+  if (!slug) return { avg: 0, count: 0 };
+  try {
+    const agg = await Review.aggregate([
+      { $match: { packageSlug: slug, status: "approved" } },
+      {
+        $group: {
+          _id: null,
+          avg: { $avg: "$rating" },
+          count: { $sum: 1 },
+        },
+      },
+    ]);
+    const count = Number(agg?.[0]?.count) || 0;
+    const avg = count > 0 ? Math.round((Number(agg?.[0]?.avg) || 0) * 10) / 10 : 0;
+    await Package.findOneAndUpdate(
+      { slug },
+      { $set: { ratingAvg: avg, reviewCount: count } }
+    );
+    revalidatePath(`/packages/${slug}`);
+    revalidatePath("/packages");
+    revalidatePath("/");
+    return { avg, count };
+  } catch (err) {
+    console.error("Failed to recalculate package rating:", err);
+    return { avg: 0, count: 0 };
+  }
+}
 
 export async function GET() {
   const auth = await requireAdminSession(false);
@@ -78,9 +109,11 @@ export async function PATCH(req: Request) {
       }
       const updated = await Review.findByIdAndUpdate(id, { $set: { status } }, { new: true }).lean();
       if (!updated) return NextResponse.json({ error: "Review not found" }, { status: 404 });
-      revalidateCacheTags([CACHE_TAGS.reviews, CACHE_TAGS.packages]);
-      await logAdminAction(auth.session, `Marked ${status}`, "Review", (updated as any)?.packageSlug || id);
-      return NextResponse.json({ item: updated });
+      const pkgSlug = String((updated as any)?.packageSlug || "");
+      const packageRating = pkgSlug ? await recalculatePackageRating(pkgSlug) : { avg: 0, count: 0 };
+      revalidateCacheTags([CACHE_TAGS.reviews, CACHE_TAGS.packages, CACHE_TAGS.home]);
+      await logAdminAction(auth.session, `Marked ${status}`, "Review", pkgSlug || id);
+      return NextResponse.json({ item: updated, packageRating });
     }
 
     const updates: Record<string, unknown> = {};
@@ -114,9 +147,12 @@ export async function DELETE(req: Request) {
 
     await connectDB();
     if (kind === "review") {
-      await Review.findByIdAndDelete(id);
-      revalidateCacheTags([CACHE_TAGS.reviews, CACHE_TAGS.packages]);
-      await logAdminAction(auth.session, "Deleted", "Review", id);
+      const deleted = await Review.findByIdAndDelete(id).lean();
+      const pkgSlug = String((deleted as any)?.packageSlug || "");
+      const packageRating = pkgSlug ? await recalculatePackageRating(pkgSlug) : { avg: 0, count: 0 };
+      revalidateCacheTags([CACHE_TAGS.reviews, CACHE_TAGS.packages, CACHE_TAGS.home]);
+      await logAdminAction(auth.session, "Deleted", "Review", pkgSlug || id);
+      return NextResponse.json({ ok: true, packageRating });
     } else {
       await Testimonial.findByIdAndDelete(id);
       revalidateCacheTags([CACHE_TAGS.testimonials, CACHE_TAGS.home]);

@@ -614,12 +614,73 @@ export function HeaderFooterPanel({ showToast }: Props) {
                     />
                   </div>
                 </div>
-                {renderLinksEditor("Column 1 Links (2-Column Block)", draft.footer.col1Links, (next) =>
+                {renderLinksEditor("Column 1 Links (Company)", draft.footer.col1Links, (next) =>
                   updateFooter({ col1Links: next })
                 )}
-                {renderLinksEditor("Column 2 Links (Support)", draft.footer.col2Links, (next) =>
+                <div className="pt-1">
+                  <label className="mb-1 block font-bold text-navy">Destinations Column Heading</label>
+                  <input
+                    value={draft.footer.destinationsTitle}
+                    onChange={(e) => updateFooter({ destinationsTitle: e.target.value })}
+                    className="w-full rounded-xl border border-[#e3e6ee] px-3 py-2"
+                  />
+                </div>
+                {renderLinksEditor("Destinations Column Links", draft.footer.destinationsLinks, (next) =>
+                  updateFooter({ destinationsLinks: next })
+                )}
+                {renderLinksEditor("Column 3 Links (Support)", draft.footer.col2Links, (next) =>
                   updateFooter({ col2Links: next })
                 )}
+              </div>
+
+              {/* Newsletter & Trust Strip */}
+              <div className="card-vt space-y-3 p-5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-navy">Newsletter &amp; Trust Strip</p>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <label className="flex cursor-pointer items-center gap-2 font-bold text-navy">
+                      <input
+                        type="checkbox"
+                        checked={draft.footer.showNewsletter}
+                        onChange={(e) => updateFooter({ showNewsletter: e.target.checked })}
+                        className="h-4 w-4 accent-[#eb662b]"
+                      />
+                      Show Newsletter
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2 font-bold text-navy">
+                      <input
+                        type="checkbox"
+                        checked={draft.footer.showTrustStrip}
+                        onChange={(e) => updateFooter({ showTrustStrip: e.target.checked })}
+                        className="h-4 w-4 accent-[#eb662b]"
+                      />
+                      Show Trust Strip
+                    </label>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <input
+                    placeholder="Newsletter Heading"
+                    value={draft.footer.newsletterTitle}
+                    onChange={(e) => updateFooter({ newsletterTitle: e.target.value })}
+                    className="rounded-xl border border-[#e3e6ee] px-3 py-2"
+                  />
+                  <input
+                    placeholder="Newsletter Subtitle"
+                    value={draft.footer.newsletterSubtitle}
+                    onChange={(e) => updateFooter({ newsletterSubtitle: e.target.value })}
+                    className="rounded-xl border border-[#e3e6ee] px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-bold text-navy">WhatsApp Number (Optional — for Chat on WhatsApp pill)</label>
+                  <input
+                    placeholder="+91 98765 43210 (leave blank to inherit from Settings)"
+                    value={draft.footer.whatsappNumber}
+                    onChange={(e) => updateFooter({ whatsappNumber: e.target.value })}
+                    className="w-full rounded-xl border border-[#e3e6ee] px-3 py-2"
+                  />
+                </div>
               </div>
 
               {/* Social Links */}

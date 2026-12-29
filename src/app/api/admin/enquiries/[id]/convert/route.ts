@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { requireAdminSession } from "@/lib/adminAuth";
 import { logAdminAction } from "@/lib/audit";
-import { escapeHtml, sendEmailNotification } from "@/lib/notifications";
+import {
+  buildBookingConfirmedEmail,
+  getEmailBrandContext,
+} from "@/lib/emailTemplates";
+import { sendEmailNotification } from "@/lib/notifications";
 import { isValidObjectId } from "@/lib/validators";
 import { Enquiry, Booking } from "@/models";
 import { generateRef } from "@/lib/utils";
@@ -67,11 +71,19 @@ export async function POST(
       `${enquiry.referenceCode} -> ${booking.referenceCode}`
     );
     if (enquiry.customerEmail) {
-      void sendEmailNotification({
-        to: String(enquiry.customerEmail),
-        subject: `Your trip is confirmed! Ref: ${booking.referenceCode}`,
-        html: `<p>Hi ${escapeHtml(enquiry.customerName)},</p><p>Your enquiry <strong>${escapeHtml(enquiry.referenceCode)}</strong> has been converted into booking <strong>${escapeHtml(booking.referenceCode)}</strong> for <strong>${escapeHtml(booking.title)}</strong>.</p><p>— NIMO-Travels Team</p>`,
+      const brand = await getEmailBrandContext();
+      const { subject, html } = buildBookingConfirmedEmail(brand, {
+        customerName: String(enquiry.customerName || "Traveler"),
+        enquiryRef: String(enquiry.referenceCode || ""),
+        bookingRef: String(booking.referenceCode || ""),
+        tripTitle: String(booking.title || "Custom Holiday"),
+        routeSummary: String(booking.routeSummary || ""),
+        startDate: String(booking.startDate || ""),
+        endDate: String(booking.endDate || ""),
+        nights: Number(booking.nights) || undefined,
+        days: Number(booking.days) || undefined,
       });
+      void sendEmailNotification({ to: String(enquiry.customerEmail), subject, html });
     }
     return NextResponse.json({ booking, enquiry });
   } catch (err) {

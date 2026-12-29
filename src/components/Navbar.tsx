@@ -14,10 +14,9 @@ import {
   faGaugeHigh,
   faBars,
   faXmark,
-  faGlobe,
 } from "@fortawesome/free-solid-svg-icons";
 import { useApp } from "@/components/AppProvider";
-import type { CurrencyCode } from "@/lib/utils";
+import { CurrencySwitcher } from "@/components/CurrencySwitcher";
 import {
   DEFAULT_HEADER_CONFIG,
   normalizeSiteLayout,
@@ -242,20 +241,12 @@ export function Navbar() {
           )}
 
           {cfg.showCurrency && (
-            <div className="flex items-center gap-1 border-l border-[#d5d8e4]/70 pl-3 text-[12px] font-semibold text-[#3b3f54] transition hover:text-primary">
-              <FontAwesomeIcon icon={faGlobe} className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
-              <select
-                aria-label="Currency"
+            <div className="border-l border-[#d5d8e4]/70 pl-2.5">
+              <CurrencySwitcher
                 value={currency}
-                onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                className="cursor-pointer bg-transparent outline-none"
-              >
-                <option value="INR">INR</option>
-                <option value="USD">USD</option>
-                <option value="AED">AED</option>
-                <option value="EUR">EUR</option>
-                <option value="GBP">GBP</option>
-              </select>
+                onChange={(next) => setCurrency(next)}
+                variant="header"
+              />
             </div>
           )}
         </div>
@@ -287,6 +278,15 @@ export function Navbar() {
               <Link href="/admin" onClick={() => setMobileOpen(false)} className="py-1.5 font-semibold text-navy">
                 Admin Panel
               </Link>
+            )}
+            {cfg.showCurrency && (
+              <div className="border-t border-[#f0f2f7] pt-3">
+                <CurrencySwitcher
+                  value={currency}
+                  onChange={(next) => setCurrency(next)}
+                  variant="mobile"
+                />
+              </div>
             )}
             {cfg.showCta && cfg.ctaLabel && (
               <Link href={cfg.ctaLink || "/plan-trip"} onClick={() => setMobileOpen(false)} className="btn-primary mt-2 w-full">

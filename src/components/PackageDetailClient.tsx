@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -15,9 +15,14 @@ import {
   faStar,
   faCalendarDays,
   faLocationDot,
+  faCircleCheck,
 } from "@fortawesome/free-solid-svg-icons";
+import { faWhatsapp } from "@fortawesome/free-brands-svg-icons";
 import { Price } from "@/components/Price";
 import { useApp } from "@/components/AppProvider";
+import { useWhatsAppNumber } from "@/lib/useWhatsAppNumber";
+import { formatPrice } from "@/lib/utils";
+import { buildWhatsAppUrl, formatPackageWhatsAppMessage } from "@/lib/whatsapp";
 
 export function PackageDetailClient({
   pkg,
@@ -27,9 +32,23 @@ export function PackageDetailClient({
   reviews: any[];
 }) {
   const router = useRouter();
-  const { user, showToast, openEnquiry } = useApp();
+  const { user, currency, showToast, openEnquiry } = useApp();
+  const waNumber = useWhatsAppNumber();
   const [activeTab, setActiveTab] = useState<"itinerary" | "overview" | "reviews" | "terms">("itinerary");
   const [bookingLoading, setBookingLoading] = useState(false);
+  const [bookingModalOpen, setBookingModalOpen] = useState(false);
+  const [bkName, setBkName] = useState(user?.name || "");
+  const [bkEmail, setBkEmail] = useState(user?.email || "");
+  const [bkPhone, setBkPhone] = useState("");
+  const [bkStartDate, setBkStartDate] = useState(() =>
+    new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
+  );
+  const [bkAdults, setBkAdults] = useState(2);
+  const [bkChildren, setBkChildren] = useState(0);
+  const [bkMessage, setBkMessage] = useState("");
+  const [bkError, setBkError] = useState("");
+  const [bkEmailSent, setBkEmailSent] = useState(false);
+  const [bkConfirmedRef, setBkConfirmedRef] = useState<string | null>(null);
   const [lightboxImg, setLightboxImg] = useState<string | null>(null);
   const [activeDay, setActiveDay] = useState<number>(pkg?.itineraryDays?.[0]?.dayNumber ?? 1);
   const [reviewList, setReviewList] = useState<any[]>(Array.isArray(reviews) ? reviews : []);
@@ -38,6 +57,67 @@ export function PackageDetailClient({
   const [revComment, setRevComment] = useState("");
   const [revRating, setRevRating] = useState(5);
   const [revSubmitting, setRevSubmitting] = useState(false);
+  const [revPendingNotice, setRevPendingNotice] = useState(false);
+  const [revSort, setRevSort] = useState<"newest" | "highest" | "lowest">("newest");
+
+  useEffect(() => {
+    if (user?.name && !revName) setRevName(user.name);
+    if (user?.name && !bkName) setBkName(user.name);
+    if (user?.email && !bkEmail) setBkEmail(user.email);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.name, user?.email]);
+
+  // Always sync live approved reviews so admin approve/reject changes reflect immediately
+  useEffect(() => {
+    if (!pkg?.slug) return;
+    let active = true;
+    fetch(`/api/packages/${pkg.slug}/reviews`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !Array.isArray(d?.reviews)) return;
+        setReviewList((prev) => {
+          const localPending = prev.filter((item: any) => item?.status === "pending");
+          const serverIds = new Set(d.reviews.map((x: any) => String(x?._id)));
+          const keptPending = localPending.filter((item: any) => !serverIds.has(String(item?._id)));
+          return [...keptPending, ...d.reviews];
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [pkg?.slug, activeTab]);
+
+  const approvedReviews = useMemo(
+    () => reviewList.filter((r: any) => r?.status !== "pending" && r?.status !== "rejected"),
+    [reviewList]
+  );
+
+  const ratingStats = useMemo(() => {
+    const total = approvedReviews.length;
+    const sum = approvedReviews.reduce((s, r: any) => s + (Number(r?.rating) || 5), 0);
+    const avg = total > 0 ? Math.round((sum / total) * 10) / 10 : Number(pkg?.ratingAvg) || 0;
+    const counts = [5, 4, 3, 2, 1].map((star) => ({
+      star,
+      count: approvedReviews.filter((r: any) => Math.round(Number(r?.rating) || 5) === star).length,
+    }));
+    return { total, avg, counts };
+  }, [approvedReviews, pkg?.ratingAvg]);
+
+  const sortedReviews = useMemo(() => {
+    const list = [...reviewList];
+    if (revSort === "highest") {
+      return list.sort((a, b) => (Number(b?.rating) || 0) - (Number(a?.rating) || 0));
+    }
+    if (revSort === "lowest") {
+      return list.sort((a, b) => (Number(a?.rating) || 0) - (Number(b?.rating) || 0));
+    }
+    return list.sort((a, b) => {
+      const ta = a?.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const tb = b?.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return tb - ta;
+    });
+  }, [reviewList, revSort]);
 
   // Scroll-spy: automatically highlight active day in the left timeline while scrolling
   useEffect(() => {
@@ -99,10 +179,12 @@ export function PackageDetailClient({
       });
       const data = await res.json();
       if (res.ok && data?.review) {
-        setReviewList((prev) => [data.review, ...prev]);
+        setReviewList((prev) => [{ ...data.review, status: "pending" }, ...prev]);
         setRevTitle("");
         setRevComment("");
-        showToast("Thank you! Your review has been posted.");
+        setRevRating(5);
+        setRevPendingNotice(true);
+        showToast(data?.message || "Submitted! Your review is awaiting admin approval.");
       } else {
         showToast(data?.error || "Could not submit review", "error");
       }
@@ -113,9 +195,38 @@ export function PackageDetailClient({
     }
   };
 
-  const handleBook = async () => {
+  const openBookingModal = () => {
+    setBkError("");
+    setBkConfirmedRef(null);
+    setBkEmailSent(false);
+    setBkMessage("");
+    if (user?.name) setBkName(user.name);
+    if (user?.email) setBkEmail(user.email);
+    setBookingModalOpen(true);
+  };
+
+  const handleBook = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const cleanName = bkName.trim();
+    const cleanEmail = bkEmail.trim();
+    const cleanPhone = bkPhone.trim();
+    if (!cleanName || !cleanEmail || !cleanPhone) {
+      setBkError("Please enter your full name, email address, and phone number.");
+      return;
+    }
+    setBkError("");
     setBookingLoading(true);
     try {
+      const nights = Math.max(1, Number(pkg?.nights) || 4);
+      const startObj = new Date(bkStartDate || Date.now() + 7 * 86400000);
+      const endDate = new Date(startObj.getTime() + nights * 86400000)
+        .toISOString()
+        .slice(0, 10);
+      const perPerson = Number(pkg?.basePricePerPerson) || 0;
+      const taxPct = Number(pkg?.taxPercent) || 0;
+      const subtotal = Math.round(perPerson * (bkAdults + bkChildren * 0.75));
+      const total = Math.round(subtotal * (1 + taxPct / 100));
+
       const res = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -125,19 +236,35 @@ export function PackageDetailClient({
           subtitle: pkg.routeSummary,
           routeSummary: pkg.routeSummary,
           coverImage: pkg.coverImage,
-          nights: pkg.nights,
-          days: pkg.days,
-          totalPriceBase: pkg.basePricePerPerson * 2,
-          customerName: user?.name || "Ajay Khanna",
-          customerEmail: user?.email || "ajay@example.com",
+          nights,
+          days: Number(pkg?.days) || nights + 1,
+          startDate: bkStartDate,
+          endDate,
+          pax: { adults: bkAdults, children: bkChildren, infants: 0, seniorCitizens: 0 },
+          totalPriceBase: total,
+          customerName: cleanName,
+          customerEmail: cleanEmail,
+          customerPhone: cleanPhone,
+          message: bkMessage.trim(),
           itineraryDays: pkg.itineraryDays,
         }),
       });
-      const data = await res.json();
-      if (res.ok) {
-        showToast(`Booking created! Ref: ${data.booking?.referenceCode}`);
-        router.push("/account/bookings");
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.booking) {
+        const ref = String(data.booking.referenceCode || "BK");
+        const sent = Boolean(data?.emailSent?.customer);
+        setBkEmailSent(sent);
+        setBkConfirmedRef(ref);
+        showToast(
+          sent
+            ? `Booking created (${ref})! Confirmation emailed to ${cleanEmail}.`
+            : `Booking created! Ref: ${ref}`
+        );
+      } else {
+        setBkError(String(data?.error || "Could not create booking. Please check your details."));
       }
+    } catch {
+      setBkError("Network error while creating booking. Please try again.");
     } finally {
       setBookingLoading(false);
     }
@@ -362,18 +489,67 @@ export function PackageDetailClient({
 
             {activeTab === "reviews" && (
               <div className="space-y-5">
+                {/* Rating Summary & Breakdown */}
+                <div className="card-vt grid grid-cols-1 gap-5 p-5 sm:grid-cols-12">
+                  <div className="flex flex-col items-center justify-center rounded-2xl bg-peach/60 px-4 py-5 text-center sm:col-span-4">
+                    <p className="text-4xl font-extrabold text-navy">
+                      {ratingStats.total > 0 ? ratingStats.avg.toFixed(1) : "—"}
+                    </p>
+                    <div className="mt-1.5 flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <FontAwesomeIcon
+                          key={n}
+                          icon={faStar}
+                          className={`h-3.5 w-3.5 ${
+                            n <= Math.round(ratingStats.avg) ? "text-[#f5b400]" : "text-gray-300"
+                          }`}
+                          aria-hidden="true"
+                        />
+                      ))}
+                    </div>
+                    <p className="mt-1 text-xs font-semibold text-muted">
+                      {ratingStats.total} approved review{ratingStats.total === 1 ? "" : "s"}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col justify-center space-y-2 sm:col-span-8">
+                    {ratingStats.counts.map((row) => {
+                      const pct = ratingStats.total > 0 ? Math.round((row.count / ratingStats.total) * 100) : 0;
+                      return (
+                        <div key={row.star} className="flex items-center gap-2.5 text-xs">
+                          <span className="w-8 shrink-0 font-bold text-navy">{row.star} ★</span>
+                          <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#eef0f6]">
+                            <div
+                              className="h-full rounded-full bg-[#f5b400] transition-all duration-300"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <span className="w-10 shrink-0 text-right font-semibold text-muted">
+                            {row.count}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 {/* Interactive Review Form */}
                 <form onSubmit={handleReviewSubmit} className="card-vt space-y-3 p-5">
                   <h3 className="text-sm font-bold text-navy">Write a Review</h3>
+                  {revPendingNotice && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
+                      Thank you! Your review is submitted and awaiting admin approval before appearing publicly.
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <input
                       required
                       value={revName}
                       onChange={(e) => setRevName(e.target.value)}
                       placeholder="Your name"
-                      className="rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-xs outline-none focus:border-primary"
+                      className="min-h-[40px] rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-xs outline-none focus:border-primary"
                     />
-                    <div className="flex items-center gap-1.5 rounded-xl border border-[#e3e6ee] px-3.5 py-2">
+                    <div className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#e3e6ee] px-3.5 py-2">
                       <span className="mr-1 text-xs text-muted">Rating:</span>
                       {[1, 2, 3, 4, 5].map((n) => (
                         <button
@@ -384,7 +560,7 @@ export function PackageDetailClient({
                         >
                           <FontAwesomeIcon
                             icon={faStar}
-                            className={`h-4 w-4 ${n <= revRating ? "text-[#f5b400]" : "text-gray-200"}`}
+                            className={`h-4 w-4 transition ${n <= revRating ? "text-[#f5b400]" : "text-gray-200 hover:text-amber-300"}`}
                             aria-hidden="true"
                           />
                         </button>
@@ -395,7 +571,7 @@ export function PackageDetailClient({
                     value={revTitle}
                     onChange={(e) => setRevTitle(e.target.value)}
                     placeholder="Headline (optional)"
-                    className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-xs outline-none focus:border-primary"
+                    className="min-h-[40px] w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-xs outline-none focus:border-primary"
                   />
                   <textarea
                     required
@@ -405,26 +581,80 @@ export function PackageDetailClient({
                     placeholder="Share your experience..."
                     className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-xs outline-none focus:border-primary"
                   />
-                  <button type="submit" disabled={revSubmitting} className="btn-primary px-5 py-2 text-xs">
-                    {revSubmitting ? "Posting..." : "Post Review"}
+                  <button type="submit" disabled={revSubmitting} className="btn-primary min-h-[40px] px-5 py-2 text-xs">
+                    {revSubmitting ? "Submitting..." : "Submit Review"}
                   </button>
                 </form>
 
-                {reviewList.length === 0 ? (
+                {/* Sort Controls */}
+                {sortedReviews.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-navy">
+                      Traveler Reviews ({sortedReviews.length})
+                    </p>
+                    <select
+                      aria-label="Sort reviews"
+                      value={revSort}
+                      onChange={(e) => setRevSort(e.target.value as typeof revSort)}
+                      className="min-h-[34px] rounded-full border border-[#e3e6ee] bg-white px-3.5 text-xs font-semibold text-navy outline-none focus:border-primary"
+                    >
+                      <option value="newest">Newest First</option>
+                      <option value="highest">Highest Rated</option>
+                      <option value="lowest">Lowest Rated</option>
+                    </select>
+                  </div>
+                )}
+
+                {sortedReviews.length === 0 ? (
                   <div className="card-vt p-6 text-center text-sm text-muted">No reviews yet. Be the first!</div>
                 ) : (
-                  reviewList.map((r: any, idx: number) => (
-                    <div key={r?._id || idx} className="card-vt p-5">
-                      <div className="flex items-center justify-between">
-                        <p className="font-bold text-navy">{r?.authorName ?? "Traveler"}</p>
-                        <span className="inline-flex items-center gap-1 rounded bg-navy px-2 py-0.5 text-xs font-bold text-white">
-                          <FontAwesomeIcon icon={faStar} className="h-3 w-3 text-[#f5b400]" aria-hidden="true" /> {r?.rating ?? 5}
-                        </span>
+                  sortedReviews.map((r: any, idx: number) => {
+                    const author = String(r?.authorName ?? "Traveler").trim() || "Traveler";
+                    const initials = author
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map((w) => w[0]?.toUpperCase() || "")
+                      .join("");
+                    const dateLabel = r?.createdAt
+                      ? new Date(r.createdAt).toLocaleDateString("en-IN", { dateStyle: "medium" })
+                      : "";
+                    const isPending = r?.status === "pending";
+
+                    return (
+                      <div key={r?._id || idx} className="card-vt p-5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-3">
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-peach text-xs font-extrabold text-primary">
+                              {initials || "T"}
+                            </span>
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-sm font-bold text-navy">{author}</p>
+                                {isPending ? (
+                                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                    Pending Approval
+                                  </span>
+                                ) : (
+                                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                                    Approved
+                                  </span>
+                                )}
+                              </div>
+                              {dateLabel && (
+                                <p className="text-[11px] text-muted">{dateLabel}</p>
+                              )}
+                            </div>
+                          </div>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-navy px-2.5 py-1 text-xs font-bold text-white">
+                            <FontAwesomeIcon icon={faStar} className="h-3 w-3 text-[#f5b400]" aria-hidden="true" />{" "}
+                            {Number(r?.rating) || 5}
+                          </span>
+                        </div>
+                        <p className="mt-3 text-sm font-semibold text-navy">{r?.title ?? "Great trip"}</p>
+                        <p className="mt-1 text-xs leading-relaxed text-gray-600">{r?.comment ?? ""}</p>
                       </div>
-                      <p className="mt-2 text-sm font-semibold text-navy">{r?.title ?? "Great trip"}</p>
-                      <p className="mt-1 text-xs text-gray-600">{r?.comment ?? ""}</p>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             )}
@@ -466,18 +696,45 @@ export function PackageDetailClient({
               <p className="mt-0.5 text-[11px] text-muted">Excluding applicable taxes ({pkg.taxPercent}%)</p>
 
               <button
-                onClick={handleBook}
+                type="button"
+                onClick={openBookingModal}
                 disabled={bookingLoading}
-                className="btn-primary mt-5 w-full py-3"
+                className="btn-primary mt-5 min-h-[44px] w-full py-3"
               >
-                {bookingLoading ? "Confirming..." : "Book Trip"}
+                Book Trip
               </button>
               <button
+                type="button"
                 onClick={() => openEnquiry(pkg.title)}
-                className="btn-outline mt-2.5 w-full py-2.5"
+                className="btn-outline mt-2.5 min-h-[42px] w-full py-2.5"
               >
                 Talk to Expert
               </button>
+              {(() => {
+                const waHref = buildWhatsAppUrl(
+                  waNumber,
+                  formatPackageWhatsAppMessage({
+                    title: pkg?.title,
+                    nights: Number(pkg?.nights) || undefined,
+                    days: Number(pkg?.days) || undefined,
+                    priceText: formatPrice(Number(pkg?.basePricePerPerson) || 0, currency),
+                    url: typeof window !== "undefined" ? window.location.href : "",
+                  })
+                );
+                if (!waHref) return null;
+                return (
+                  <a
+                    href={waHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Ask about this package on WhatsApp"
+                    className="mt-2.5 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-5 text-sm font-bold text-emerald-700 transition hover:bg-emerald-600 hover:text-white"
+                  >
+                    <FontAwesomeIcon icon={faWhatsapp} className="h-4 w-4" aria-hidden="true" />
+                    Ask on WhatsApp
+                  </a>
+                );
+              })()}
             </div>
 
             <div className="card-vt p-6">
@@ -511,6 +768,225 @@ export function PackageDetailClient({
           </div>
         </aside>
       </div>
+
+      {/* Booking Details Modal — asks for customer details instead of silent fake booking */}
+      {bookingModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Complete your booking"
+          onClick={() => !bookingLoading && setBookingModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#f0f2f7] pb-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                  Book Package
+                </p>
+                <h2 className="mt-0.5 text-lg font-extrabold text-navy">{pkg.title}</h2>
+                <p className="text-xs text-muted">
+                  {pkg.nights}N/{pkg.days}D · {pkg.destinationName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBookingModalOpen(false)}
+                aria-label="Close booking modal"
+                className="rounded-full p-1.5 text-muted hover:bg-[#f6f7fb] hover:text-navy"
+              >
+                <FontAwesomeIcon icon={faXmark} className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {bkConfirmedRef ? (
+              <div className="py-6 text-center">
+                <FontAwesomeIcon
+                  icon={faCircleCheck}
+                  className="mx-auto h-12 w-12 text-emerald-600"
+                  aria-hidden="true"
+                />
+                <h3 className="mt-3 text-xl font-extrabold text-navy">Booking Confirmed!</h3>
+                <p className="mt-1.5 text-xs text-muted">
+                  Reference:{" "}
+                  <strong className="font-mono text-primary">{bkConfirmedRef}</strong>
+                </p>
+                <p className="mt-1 text-xs text-gray-600">
+                  Booked for <strong>{bkName}</strong> ({bkEmail}).{" "}
+                  {bkEmailSent
+                    ? "A confirmation email has been sent to your inbox."
+                    : "Our team will reach out shortly."}
+                </p>
+                <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={() => setBookingModalOpen(false)}
+                    className="btn-outline min-h-[40px] flex-1 text-xs"
+                  >
+                    Close
+                  </button>
+                  {user && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBookingModalOpen(false);
+                        router.push("/account/bookings");
+                      }}
+                      className="btn-primary min-h-[40px] flex-1 text-xs"
+                    >
+                      View My Bookings
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleBook} className="mt-4 space-y-3.5 text-xs">
+                {bkError && (
+                  <div className="rounded-xl bg-red-50 px-3.5 py-2.5 font-medium text-red-700">
+                    {bkError}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="bk-name" className="mb-1 block font-bold text-navy">
+                      Full Name *
+                    </label>
+                    <input
+                      id="bk-name"
+                      required
+                      value={bkName}
+                      onChange={(e) => setBkName(e.target.value)}
+                      placeholder="Enter your full name"
+                      className="min-h-[40px] w-full rounded-xl border border-[#e3e6ee] px-3.5 outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="bk-email" className="mb-1 block font-bold text-navy">
+                      Email Address *
+                    </label>
+                    <input
+                      id="bk-email"
+                      type="email"
+                      required
+                      value={bkEmail}
+                      onChange={(e) => setBkEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className="min-h-[40px] w-full rounded-xl border border-[#e3e6ee] px-3.5 outline-none focus:border-primary"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="bk-phone" className="mb-1 block font-bold text-navy">
+                      Phone / WhatsApp *
+                    </label>
+                    <input
+                      id="bk-phone"
+                      required
+                      value={bkPhone}
+                      onChange={(e) => setBkPhone(e.target.value)}
+                      placeholder="+91 98765 43210"
+                      className="min-h-[40px] w-full rounded-xl border border-[#e3e6ee] px-3.5 outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="bk-date" className="mb-1 block font-bold text-navy">
+                      Departure Date *
+                    </label>
+                    <input
+                      id="bk-date"
+                      type="date"
+                      required
+                      min={new Date().toISOString().slice(0, 10)}
+                      value={bkStartDate}
+                      onChange={(e) => setBkStartDate(e.target.value)}
+                      className="min-h-[40px] w-full rounded-xl border border-[#e3e6ee] px-3.5 outline-none focus:border-primary"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="bk-adults" className="mb-1 block font-bold text-navy">
+                      Adults
+                    </label>
+                    <input
+                      id="bk-adults"
+                      type="number"
+                      min={1}
+                      max={50}
+                      value={bkAdults}
+                      onChange={(e) => setBkAdults(Math.max(1, Number(e.target.value) || 1))}
+                      className="min-h-[40px] w-full rounded-xl border border-[#e3e6ee] px-3.5 outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="bk-children" className="mb-1 block font-bold text-navy">
+                      Children (75% rate)
+                    </label>
+                    <input
+                      id="bk-children"
+                      type="number"
+                      min={0}
+                      max={50}
+                      value={bkChildren}
+                      onChange={(e) => setBkChildren(Math.max(0, Number(e.target.value) || 0))}
+                      className="min-h-[40px] w-full rounded-xl border border-[#e3e6ee] px-3.5 outline-none focus:border-primary"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="bk-message" className="mb-1 block font-bold text-navy">
+                    Message / Special Requests <span className="font-normal text-muted">(Optional)</span>
+                  </label>
+                  <textarea
+                    id="bk-message"
+                    rows={3}
+                    maxLength={2000}
+                    value={bkMessage}
+                    onChange={(e) => setBkMessage(e.target.value)}
+                    placeholder="Hotel preferences, flight requests, celebration notes, meal preferences..."
+                    className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 outline-none focus:border-primary"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between rounded-2xl bg-peach/65 px-4 py-3">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase text-muted">Estimated Total (incl. tax)</p>
+                    <p className="text-[11px] text-gray-600">
+                      {bkAdults} Adult{bkAdults === 1 ? "" : "s"}
+                      {bkChildren > 0 ? `, ${bkChildren} Child${bkChildren === 1 ? "" : "ren"}` : ""}
+                    </p>
+                  </div>
+                  <p className="text-lg font-extrabold text-primary">
+                    {formatPrice(
+                      Math.round(
+                        Math.round((Number(pkg?.basePricePerPerson) || 0) * (bkAdults + bkChildren * 0.75)) *
+                          (1 + (Number(pkg?.taxPercent) || 0) / 100)
+                      ),
+                      currency
+                    )}
+                  </p>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={bookingLoading}
+                  className="btn-primary min-h-[44px] w-full text-sm disabled:opacity-60"
+                >
+                  {bookingLoading ? "Confirming Booking..." : "Confirm Booking"}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Gallery Lightbox Modal */}
       {lightboxImg && (

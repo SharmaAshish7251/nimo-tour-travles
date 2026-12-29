@@ -19,6 +19,7 @@ export interface IUser extends Document {
   role: "admin" | "agent" | "customer";
   preferredCurrency: "INR" | "USD" | "AED" | "EUR" | "GBP";
   savedTravellers: ISavedTraveller[];
+  adminLayout?: Record<string, any>;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -55,10 +56,19 @@ const UserSchema = new Schema<IUser>(
       default: "INR",
     },
     savedTravellers: { type: [SavedTravellerSchema], default: [] },
+    adminLayout: { type: Schema.Types.Mixed, default: null },
     isActive: { type: Boolean, default: true },
   },
   { timestamps: true }
 );
 
-export const User: Model<IUser> =
-  mongoose.models.User || mongoose.model<IUser>("User", UserSchema);
+function getOrCompileUserModel(): Model<IUser> {
+  const existing = mongoose.models.User as Model<IUser> | undefined;
+  if (existing) {
+    if (existing.schema.path("adminLayout")) return existing;
+    mongoose.deleteModel("User");
+  }
+  return mongoose.model<IUser>("User", UserSchema);
+}
+
+export const User: Model<IUser> = getOrCompileUserModel();

@@ -15,6 +15,9 @@ export async function GET() {
     await connectDB();
     const doc: any = await Setting.findOne({ key: "global" }).lean();
     const layout = normalizeSiteLayout(doc?.headerConfig, doc?.footerConfig);
+    if (!layout.footer.whatsappNumber && doc?.whatsappNumber) {
+      layout.footer.whatsappNumber = String(doc.whatsappNumber).trim();
+    }
     return NextResponse.json(layout, {
       headers: { "Cache-Control": PUBLIC_CACHE_HEADER },
     });

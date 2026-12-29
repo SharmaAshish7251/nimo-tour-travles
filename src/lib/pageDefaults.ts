@@ -258,6 +258,20 @@ export const DEFAULT_HOME_SECTIONS: PageSectionConfig[] = [
     limit: 3,
     filterTag: "",
   },
+  {
+    id: "instagram-feed",
+    type: "instagram-feed",
+    label: "Instagram Feed",
+    enabled: true,
+    order: 16,
+    title: "Follow Our Journeys on Instagram",
+    subtitle: "Real reels, hidden gems & traveler moments straight from our trips",
+    badge: "@ashish_sharma_lara",
+    ctaText: "Follow Us",
+    ctaLink: "https://www.instagram.com/ashish_sharma_lara/",
+    limit: 6,
+    filterTag: "",
+  },
 ];
 
 export const DEFAULT_PAGES: PageConfigDTO[] = [

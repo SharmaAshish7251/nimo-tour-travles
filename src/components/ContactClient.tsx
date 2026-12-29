@@ -21,7 +21,10 @@ import {
   faSpinner,
   faArrowUpRightFromSquare,
 } from "@fortawesome/free-solid-svg-icons";
+import { faWhatsapp } from "@fortawesome/free-brands-svg-icons";
 import { useApp } from "@/components/AppProvider";
+import { useWhatsAppNumber } from "@/lib/useWhatsAppNumber";
+import { buildWhatsAppUrl } from "@/lib/whatsapp";
 import { useLivePageConfig } from "@/lib/useLivePageConfig";
 import type { PageConfigDTO, PageSectionConfig } from "@/lib/pageDefaults";
 
@@ -64,6 +67,7 @@ const DEFAULT_OFFICES = [
 
 export function ContactClient({ pageConfig }: { pageConfig?: PageConfigDTO }) {
   const { showToast, openEnquiry } = useApp();
+  const waNumber = useWhatsAppNumber();
   const { orderedSections } = useLivePageConfig("contact", pageConfig);
   const [form, setForm] = useState({
     name: "",
@@ -207,6 +211,26 @@ export function ContactClient({ pageConfig }: { pageConfig?: PageConfigDTO }) {
                     </div>
                   </button>
                 </div>
+
+                {(() => {
+                  const waHref = buildWhatsAppUrl(
+                    waNumber,
+                    "Hi NIMO-Travels! I'd like help planning my holiday."
+                  );
+                  if (!waHref) return null;
+                  return (
+                    <a
+                      href={waHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#16a34a] px-5 text-xs font-bold text-white shadow-sm transition hover:bg-[#15803d]"
+                    >
+                      <FontAwesomeIcon icon={faWhatsapp} className="h-4 w-4" aria-hidden="true" />
+                      Chat with us on WhatsApp
+                      <FontAwesomeIcon icon={faArrowRight} className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  );
+                })()}
               </div>
 
               {/* Right Showcase Cards */}

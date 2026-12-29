@@ -24,10 +24,14 @@ import {
   faCity,
   faMountainSun,
   faPlane,
+  faHeart,
+  faUsers,
+  faSuitcaseRolling,
 } from "@fortawesome/free-solid-svg-icons";
 import { useApp } from "@/components/AppProvider";
 import { Price } from "@/components/Price";
 import { TrendingCarousel } from "@/components/TrendingCarousel";
+import { InstagramFeedSection } from "@/components/InstagramFeedSection";
 import {
   DEFAULT_HOME_SECTIONS,
   type PageConfigDTO,
@@ -915,53 +919,143 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
         );
 
       case "holidays-by-theme": {
-        const cleanThemeTitle = String(sec.title || "Holidays")
-          .replace(/\bexplore\b/gi, "")
-          .replace(/\bby\s+theme\b/gi, "")
-          .trim() || "Holidays";
+        const cleanThemeTitle =
+          String(sec.title || "Holidays")
+            .replace(/\bexplore\b/gi, "")
+            .replace(/\bby\s+theme\b/gi, "")
+            .trim() || "Holidays";
+
+        const getThemeIcon = (slugOrName: string) => {
+          const s = String(slugOrName ?? "").toLowerCase();
+          if (s.includes("honeymoon") || s.includes("romantic") || s.includes("couple")) return faHeart;
+          if (s.includes("family") || s.includes("group")) return faUsers;
+          if (s.includes("beach") || s.includes("island") || s.includes("coast")) return faUmbrellaBeach;
+          return faMountainSun;
+        };
+
+        const countThemePackages = (slug: string, name: string) => {
+          const kSlug = String(slug ?? "").toLowerCase();
+          const kName = String(name ?? "").toLowerCase();
+          return safePackages.filter((p) => {
+            const themes = Array.isArray(p?.themes) ? p.themes : [];
+            return themes.some((th: string) => {
+              const v = String(th ?? "").toLowerCase();
+              return (kSlug && v.includes(kSlug)) || (kName && kName.includes(v));
+            });
+          }).length;
+        };
+
         return (
           <section key={sec.id} className="container-vt py-12">
-            <div className="section-peach overflow-hidden rounded-3xl px-5 pt-6 sm:px-8 md:px-10">
-              <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:gap-8">
-                {/* Left cutout woman + clean non-overlapping title */}
-                <div className="flex shrink-0 items-end justify-center gap-3 sm:gap-4 lg:w-[340px] lg:justify-start xl:w-[380px]">
+            <div className="section-peach relative overflow-hidden rounded-3xl border border-[#f2dfd4]/80 px-5 pt-6 sm:px-8 md:px-10 md:pt-7">
+              {/* Subtle soft radial glow behind the traveler */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-14 left-6 hidden h-80 w-80 rounded-full bg-gradient-to-tr from-[#ffd6be]/70 via-[#ffe8da]/50 to-transparent blur-2xl lg:block"
+              />
+              {/* Subtle dashed arc linking the traveler to the theme cards */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-10 left-[22%] hidden h-48 w-48 rounded-full border border-dashed border-primary/20 lg:block"
+              />
+
+              {/* Compact editorial header row — balanced above taller cards */}
+              <div className="relative z-10 flex flex-wrap items-end justify-between gap-4 pb-5">
+                <div className="min-w-0">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-primary shadow-sm">
+                    <FontAwesomeIcon icon={faCompass} className="h-3 w-3" aria-hidden="true" />
+                    {sec.badge || "Explore"}
+                  </span>
+                  <h2 className="mt-2 text-2xl font-extrabold leading-tight tracking-tight text-navy sm:text-3xl">
+                    <span className="text-primary">{cleanThemeTitle}</span> by Theme
+                  </h2>
+                  <p className="mt-1 max-w-xl text-xs text-gray-600 sm:text-sm">
+                    {sec.subtitle || "Handpicked international getaways crafted around the way you love to travel."}
+                  </p>
+                </div>
+                <Link
+                  href={sec.ctaLink || "/packages"}
+                  className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border border-[#eb662b]/25 bg-white/95 px-4 py-2 text-xs font-bold text-navy shadow-sm transition hover:border-primary hover:bg-primary hover:text-white"
+                >
+                  {sec.ctaText || "View All Themes"}
+                  <FontAwesomeIcon icon={faArrowRight} className="h-3 w-3" aria-hidden="true" />
+                </Link>
+              </div>
+
+              {/* Balanced 12-col content row: anchored portrait with floating badge + 4 rich cards */}
+              <div className="relative z-10 grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-end lg:gap-4">
+                <div className="pointer-events-none relative hidden select-none items-end justify-center lg:col-span-4 lg:flex">
+                  {/* Soft circular studio backdrop */}
+                  <div
+                    aria-hidden="true"
+                    className="absolute bottom-6 h-56 w-56 rounded-full bg-white/55 blur-[2px] xl:h-64 xl:w-64"
+                  />
+                  {/* Floating pill right above her outstretched left hand */}
+                  <div className="hero-float-a absolute right-2 top-[28%] z-20 inline-flex items-center gap-2 rounded-2xl border border-white bg-white/95 px-3 py-2 shadow-card xl:right-4">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-peach text-primary">
+                      <FontAwesomeIcon icon={faSuitcaseRolling} className="h-3.5 w-3.5" aria-hidden="true" />
+                    </span>
+                    <div className="text-left leading-tight">
+                      <p className="text-[11px] font-extrabold text-navy">
+                        {safePackages.length > 0 ? `${safePackages.length}+ Trips` : "Curated Trips"}
+                      </p>
+                      <p className="text-[9px] font-semibold uppercase tracking-wider text-primary">
+                        Pick your vibe
+                      </p>
+                    </div>
+                  </div>
                   <img
                     src={sec.image || "/images/figma/raw_9.png"}
                     alt="Explore holidays by theme"
-                    className="h-44 w-auto shrink-0 object-contain object-bottom sm:h-48 lg:h-52"
+                    className="relative z-10 -mb-px h-[258px] w-full max-w-[420px] origin-bottom scale-110 object-contain object-bottom xl:h-[296px] xl:scale-[1.16]"
                   />
-                  <div className="min-w-0 pb-6 sm:pb-8">
-                    <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-muted">
-                      Explore
-                    </p>
-                    <h2 className="mt-0.5 text-2xl font-extrabold uppercase leading-[1.05] text-primary sm:text-[30px]">
-                      {cleanThemeTitle}
-                    </h2>
-                    <p className="mt-1 text-xs font-extrabold uppercase tracking-[0.18em] text-navy">
-                      By Theme
-                    </p>
-                  </div>
                 </div>
 
-                {/* Right 4 vertical theme cards — never overlapped */}
-                <div className="grid min-w-0 flex-1 grid-cols-2 gap-3.5 pb-7 sm:grid-cols-4 lg:py-7">
-                  {safeThemes.slice(0, Math.min(4, limit)).map((t) => (
-                    <Link
-                      key={t.slug}
-                      href={`/packages?theme=${t.slug}`}
-                      className="group relative h-44 overflow-hidden rounded-2xl shadow-card lg:h-48"
-                    >
-                      <img
-                        src={sanitizePhoto(t.image, "/images/figma/raw_2.jpeg")}
-                        alt={t.name}
-                        className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-navy/85 via-black/15 to-transparent" />
-                      <p className="absolute inset-x-2.5 bottom-3 text-center text-xs font-extrabold leading-tight text-white drop-shadow">
-                        {t.name}
-                      </p>
-                    </Link>
-                  ))}
+                <div className="grid min-w-0 grid-cols-2 gap-3.5 pb-7 sm:grid-cols-4 sm:gap-4 lg:col-span-8 lg:pb-8">
+                  {safeThemes.slice(0, Math.min(4, limit)).map((t) => {
+                    const icon = getThemeIcon(`${t?.slug ?? ""} ${t?.name ?? ""}`);
+                    const count = countThemePackages(t?.slug, t?.name);
+                    return (
+                      <Link
+                        key={t.slug}
+                        href={`/packages?theme=${t.slug}`}
+                        className="group relative h-52 overflow-hidden rounded-2xl bg-navy shadow-card ring-1 ring-black/5 transition duration-300 hover:-translate-y-1.5 hover:shadow-xl hover:ring-2 hover:ring-primary/50 sm:h-56 lg:h-[268px]"
+                      >
+                        <img
+                          src={sanitizePhoto(t.image, "/images/figma/raw_2.jpeg")}
+                          alt={t.name}
+                          className="h-full w-full object-cover object-[center_18%] transition duration-500 group-hover:scale-105"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-navy/92 via-navy/25 to-black/10" />
+
+                        {/* Frosted theme icon badge */}
+                        <span className="absolute left-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/30 bg-white/20 text-white backdrop-blur-md transition group-hover:border-primary group-hover:bg-primary">
+                          <FontAwesomeIcon icon={icon} className="h-3.5 w-3.5" aria-hidden="true" />
+                        </span>
+
+                        {/* Live package count pill when matched */}
+                        {count > 0 && (
+                          <span className="absolute right-2.5 top-3.5 rounded-full bg-black/45 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
+                            {count} {count === 1 ? "Trip" : "Trips"}
+                          </span>
+                        )}
+
+                        <div className="absolute inset-x-3 bottom-3.5 text-left text-white">
+                          <p className="line-clamp-1 text-sm font-extrabold leading-tight drop-shadow">
+                            {t.name}
+                          </p>
+                          <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/95 backdrop-blur-sm transition group-hover:bg-primary">
+                            Explore
+                            <FontAwesomeIcon
+                              icon={faArrowRight}
+                              className="h-2.5 w-2.5 transition-transform group-hover:translate-x-0.5"
+                              aria-hidden="true"
+                            />
+                          </span>
+                        </div>
+                      </Link>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -1301,6 +1395,19 @@ export function HomeClient({ data, pageConfig }: HomeProps) {
               ))}
             </div>
           </section>
+        );
+
+      case "instagram-feed":
+        return (
+          <InstagramFeedSection
+            key={sec.id}
+            title={sec.title || "Follow Our Journeys on Instagram"}
+            subtitle={sec.subtitle}
+            badge={sec.badge}
+            ctaText={sec.ctaText || "Follow Us"}
+            ctaLink={sec.ctaLink}
+            limit={Math.min(12, Math.max(2, limit))}
+          />
         );
 
       default:

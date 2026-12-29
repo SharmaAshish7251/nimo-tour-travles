@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { Booking, Package } from "@/models";
 import { getSession } from "@/lib/auth";
+import { buildNewBookingEmail, getEmailBrandContext } from "@/lib/emailTemplates";
+import { sendEmailNotification } from "@/lib/notifications";
 import { isValidEmail, normalizeEmail } from "@/lib/validators";
-import { generateRef } from "@/lib/utils";
+import { formatPrice, generateRef } from "@/lib/utils";
 
 export async function GET() {
   try {
@@ -47,6 +49,7 @@ export async function POST(req: Request) {
     const customerName = String(body?.customerName || session?.name || "").trim().slice(0, 120);
     const customerEmail = normalizeEmail(body?.customerEmail || session?.email || "");
     const customerPhone = String(body?.customerPhone ?? "").trim().slice(0, 30);
+    const customerMessage = String(body?.message ?? "").trim().slice(0, 2000);
 
     if (!customerName || !isValidEmail(customerEmail)) {
       return NextResponse.json(
@@ -86,6 +89,7 @@ export async function POST(req: Request) {
         );
       }
 
+      const nowLabel = new Date().toLocaleString("en-IN");
       const created = await Booking.create({
         referenceCode,
         userId: session?.id,
@@ -107,8 +111,102 @@ export async function POST(req: Request) {
         paidAmountBase: 0,
         pax: { adults, children, infants, seniorCitizens },
         itineraryDays: Array.isArray(body?.itineraryDays) ? body.itineraryDays : [],
+        communication: customerMessage
+          ? [
+              {
+                id: `msg-${Date.now()}`,
+                senderName: customerName,
+                senderRole: "customer",
+                message: customerMessage,
+                createdAt: nowLabel,
+              },
+            ]
+          : [],
+        notes: customerMessage
+          ? [
+              {
+                id: `note-${Date.now()}`,
+                authorName: customerName,
+                authorRole: "customer",
+                visibility: "shared",
+                content: customerMessage,
+                createdAt: nowLabel,
+              },
+            ]
+          : [],
       });
-      return NextResponse.json({ booking: created }, { status: 201 });
+
+      // Send branded booking confirmation emails to BOTH customer and admin contactEmail
+      const emailSent = { customer: false, admin: false };
+      try {
+        const brand = await getEmailBrandContext();
+        const totalPriceText = formatPrice(Math.round(computedPrice), "INR");
+
+        const customerMail = buildNewBookingEmail(brand, {
+          audience: "customer",
+          bookingRef: created.referenceCode,
+          customerName,
+          customerEmail,
+          customerPhone,
+          tripTitle: created.title,
+          routeSummary: created.routeSummary,
+          startDate,
+          endDate,
+          nights: created.nights,
+          days: created.days,
+          adults,
+          children,
+          totalPriceText,
+          message: customerMessage,
+        });
+
+        const tasks: Promise<void>[] = [
+          sendEmailNotification({
+            to: customerEmail,
+            subject: customerMail.subject,
+            html: customerMail.html,
+          }).then((r) => {
+            emailSent.customer = Boolean(r?.sent);
+            if (!r?.sent) console.warn("Customer booking email not sent:", r?.provider, r?.error);
+          }),
+        ];
+
+        if (brand.contactEmail && isValidEmail(brand.contactEmail)) {
+          const adminMail = buildNewBookingEmail(brand, {
+            audience: "admin",
+            bookingRef: created.referenceCode,
+            customerName,
+            customerEmail,
+            customerPhone,
+            tripTitle: created.title,
+            routeSummary: created.routeSummary,
+            startDate,
+            endDate,
+            nights: created.nights,
+            days: created.days,
+            adults,
+            children,
+            totalPriceText,
+            message: customerMessage,
+          });
+          tasks.push(
+            sendEmailNotification({
+              to: brand.contactEmail,
+              subject: adminMail.subject,
+              html: adminMail.html,
+            }).then((r) => {
+              emailSent.admin = Boolean(r?.sent);
+              if (!r?.sent) console.warn("Admin booking email not sent:", r?.provider, r?.error);
+            })
+          );
+        }
+
+        await Promise.allSettled(tasks);
+      } catch (mailErr) {
+        console.error("Booking email dispatch error:", mailErr);
+      }
+
+      return NextResponse.json({ booking: created, emailSent }, { status: 201 });
     } catch (err) {
       console.error("Booking creation error:", err);
       return NextResponse.json(

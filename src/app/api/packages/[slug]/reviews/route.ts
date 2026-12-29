@@ -5,6 +5,29 @@ import { checkRateLimit } from "@/lib/rateLimit";
 import { getClientIp } from "@/lib/validators";
 import { CACHE_TAGS, revalidateCacheTags } from "@/lib/cache";
 
+export async function GET(
+  _req: Request,
+  context: { params: Promise<{ slug: string }> }
+) {
+  try {
+    const { slug } = await context.params;
+    await connectDB();
+    const reviews = await Review.find({
+      packageSlug: String(slug),
+      status: "approved",
+    })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
+    return NextResponse.json({
+      reviews: Array.isArray(reviews) ? reviews : [],
+    });
+  } catch (err) {
+    console.error("Review fetch error:", err);
+    return NextResponse.json({ error: "Failed to load reviews." }, { status: 500 });
+  }
+}
+
 export async function POST(
   req: Request,
   context: { params: Promise<{ slug: string }> }

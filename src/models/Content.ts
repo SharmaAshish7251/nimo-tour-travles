@@ -120,6 +120,26 @@ export interface ISetting extends Document {
   siteUrl?: string;
   gstNumber?: string;
   invoiceFooter?: string;
+  instagramHandle?: string;
+  instagramAppId?: string;
+  instagramAppSecret?: string;
+  instagramAccessToken?: string;
+  instagramUserId?: string;
+  instagramTokenExpiresAt?: Date;
+  instagramConnectedAt?: Date;
+  emailProvider?: "resend" | "smtp" | "none";
+  emailFrom?: string;
+  resendApiKey?: string;
+  smtpHost?: string;
+  smtpPort?: number;
+  smtpUser?: string;
+  smtpPass?: string;
+  smtpSecure?: boolean;
+  aiEnabled?: boolean;
+  aiModel?: string;
+  geminiApiKey?: string;
+  aiGreeting?: string;
+  aiDailyLimit?: number;
   address: string;
   baseCurrency: string;
   googleRating: string;
@@ -161,6 +181,34 @@ const SettingSchema = new Schema<ISetting>(
     siteUrl: { type: String, default: "" },
     gstNumber: { type: String, default: "" },
     invoiceFooter: { type: String, default: "" },
+    instagramHandle: { type: String, default: "@ashish_sharma_lara" },
+    instagramAppId: { type: String, default: "", select: false },
+    instagramAppSecret: { type: String, default: "", select: false },
+    instagramAccessToken: { type: String, default: "", select: false },
+    instagramUserId: { type: String, default: "" },
+    instagramTokenExpiresAt: { type: Date },
+    instagramConnectedAt: { type: Date },
+    emailProvider: {
+      type: String,
+      enum: ["resend", "smtp", "none"],
+      default: "none",
+    },
+    emailFrom: { type: String, default: "NIMO-Travels <info@nimotravels.com>" },
+    resendApiKey: { type: String, default: "", select: false },
+    smtpHost: { type: String, default: "" },
+    smtpPort: { type: Number, default: 587 },
+    smtpUser: { type: String, default: "" },
+    smtpPass: { type: String, default: "", select: false },
+    smtpSecure: { type: Boolean, default: false },
+    aiEnabled: { type: Boolean, default: true },
+    aiModel: { type: String, default: "gemini-3.8-flash" },
+    geminiApiKey: { type: String, default: "", select: false },
+    aiGreeting: {
+      type: String,
+      default:
+        "Hi! I'm NIMO AI Tour Advisor. Ask me about our packages, destinations, prices, FAQs, or custom trip quotes!",
+    },
+    aiDailyLimit: { type: Number, default: 250 },
     address: { type: String, default: "New Delhi, India" },
     baseCurrency: { type: String, default: "INR" },
     googleRating: { type: String, default: "4.7/5.0" },
@@ -193,5 +241,167 @@ const SettingSchema = new Schema<ISetting>(
   { timestamps: true }
 );
 
-export const Setting: Model<ISetting> =
-  mongoose.models.Setting || mongoose.model<ISetting>("Setting", SettingSchema);
+const REQUIRED_SETTING_PATHS = [
+  "whatsappNumber",
+  "siteUrl",
+  "gstNumber",
+  "invoiceFooter",
+  "instagramHandle",
+  "instagramAppId",
+  "instagramAppSecret",
+  "instagramAccessToken",
+  "instagramUserId",
+  "instagramTokenExpiresAt",
+  "instagramConnectedAt",
+  "emailProvider",
+  "emailFrom",
+  "resendApiKey",
+  "smtpHost",
+  "smtpPort",
+  "smtpUser",
+  "smtpPass",
+  "smtpSecure",
+  "aiEnabled",
+  "aiModel",
+  "geminiApiKey",
+  "aiGreeting",
+  "aiDailyLimit",
+  "headerConfig",
+  "footerConfig",
+];
+
+function getOrCompileSettingModel(): Model<ISetting> {
+  const existing = mongoose.models.Setting as Model<ISetting> | undefined;
+  if (existing) {
+    const isStale = REQUIRED_SETTING_PATHS.some((p) => !existing.schema.path(p));
+    if (!isStale) return existing;
+    mongoose.deleteModel("Setting");
+  }
+  return mongoose.model<ISetting>("Setting", SettingSchema);
+}
+
+export const Setting: Model<ISetting> = getOrCompileSettingModel();
+
+export interface IInstagramPost extends Document {
+  caption: string;
+  image: string;
+  permalink: string;
+  mediaType: "IMAGE" | "VIDEO" | "CAROUSEL_ALBUM";
+  likes: number;
+  displayOrder: number;
+  isActive: boolean;
+  createdAt: Date;
+}
+
+const InstagramPostSchema = new Schema<IInstagramPost>(
+  {
+    caption: { type: String, default: "" },
+    image: { type: String, required: true },
+    permalink: { type: String, required: true },
+    mediaType: {
+      type: String,
+      enum: ["IMAGE", "VIDEO", "CAROUSEL_ALBUM"],
+      default: "IMAGE",
+    },
+    likes: { type: Number, default: 0 },
+    displayOrder: { type: Number, default: 0 },
+    isActive: { type: Boolean, default: true },
+  },
+  { timestamps: true }
+);
+
+export const InstagramPost: Model<IInstagramPost> =
+  mongoose.models.InstagramPost ||
+  mongoose.model<IInstagramPost>("InstagramPost", InstagramPostSchema);
+
+export interface INewsletterSubscriber extends Document {
+  email: string;
+  source: string;
+  status: "subscribed" | "unsubscribed";
+  createdAt: Date;
+}
+
+const NewsletterSubscriberSchema = new Schema<INewsletterSubscriber>(
+  {
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    source: { type: String, default: "footer" },
+    status: { type: String, enum: ["subscribed", "unsubscribed"], default: "subscribed" },
+  },
+  { timestamps: true }
+);
+
+export const NewsletterSubscriber: Model<INewsletterSubscriber> =
+  mongoose.models.NewsletterSubscriber ||
+  mongoose.model<INewsletterSubscriber>("NewsletterSubscriber", NewsletterSubscriberSchema);
+
+export interface IAiChatMessage {
+  role: "user" | "assistant";
+  content: string;
+  inScope?: boolean;
+  notFoundInCatalog?: boolean;
+  requestedDestination?: string;
+  packageTitles?: string[];
+  mode?: string;
+  modelUsed?: string;
+  latencyMs?: number;
+  createdAt: Date;
+}
+
+export interface IAiConversation extends Document {
+  sessionId: string;
+  userId?: string;
+  userName: string;
+  userEmail: string;
+  source: "drawer" | "advisor-page";
+  pagePath: string;
+  lastMessage: string;
+  lastStatus: "in-scope" | "not-found" | "denied";
+  requestedDestination?: string;
+  lastModel: string;
+  messageCount: number;
+  messages: IAiChatMessage[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const AiChatMessageSchema = new Schema<IAiChatMessage>(
+  {
+    role: { type: String, enum: ["user", "assistant"], required: true },
+    content: { type: String, required: true },
+    inScope: { type: Boolean, default: true },
+    notFoundInCatalog: { type: Boolean, default: false },
+    requestedDestination: { type: String, default: "" },
+    packageTitles: { type: [String], default: [] },
+    mode: { type: String, default: "" },
+    modelUsed: { type: String, default: "" },
+    latencyMs: { type: Number, default: 0 },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
+const AiConversationSchema = new Schema<IAiConversation>(
+  {
+    sessionId: { type: String, required: true, unique: true, index: true },
+    userId: { type: String, default: "" },
+    userName: { type: String, default: "Guest Visitor" },
+    userEmail: { type: String, default: "" },
+    source: { type: String, enum: ["drawer", "advisor-page"], default: "drawer" },
+    pagePath: { type: String, default: "/" },
+    lastMessage: { type: String, default: "" },
+    lastStatus: {
+      type: String,
+      enum: ["in-scope", "not-found", "denied"],
+      default: "in-scope",
+    },
+    requestedDestination: { type: String, default: "" },
+    lastModel: { type: String, default: "cached-db" },
+    messageCount: { type: Number, default: 0 },
+    messages: { type: [AiChatMessageSchema], default: [] },
+  },
+  { timestamps: true }
+);
+
+export const AiConversation: Model<IAiConversation> =
+  mongoose.models.AiConversation ||
+  mongoose.model<IAiConversation>("AiConversation", AiConversationSchema);

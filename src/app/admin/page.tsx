@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faGaugeHigh,
@@ -43,7 +44,15 @@ import {
   faLayerGroup,
   faWindowMaximize,
   faImages,
+  faRightFromBracket,
+  faPhone,
+  faEnvelope,
+  faChevronRight,
+  faChevronDown,
+  faCircleUser,
 } from "@fortawesome/free-solid-svg-icons";
+import { faInstagram, faWhatsapp } from "@fortawesome/free-brands-svg-icons";
+import { buildWhatsAppUrl, formatClientWhatsAppMessage } from "@/lib/whatsapp";
 import { useApp } from "@/components/AppProvider";
 import { formatPrice } from "@/lib/utils";
 import {
@@ -67,6 +76,19 @@ import { CatalogPanel } from "@/components/admin/CatalogPanel";
 import { PageBuilderPanel } from "@/components/admin/PageBuilderPanel";
 import { HeaderFooterPanel } from "@/components/admin/HeaderFooterPanel";
 import { ReviewsPanel } from "@/components/admin/ReviewsPanel";
+import {
+  faWandMagicSparkles,
+} from "@fortawesome/free-solid-svg-icons";
+import { InstagramPanel } from "@/components/admin/InstagramPanel";
+import { AdvisorLogsPanel } from "@/components/admin/AdvisorLogsPanel";
+import { AdminProfilePanel } from "@/components/admin/AdminProfilePanel";
+import { CustomizeDashboardDrawer } from "@/components/admin/CustomizeDashboardDrawer";
+import {
+  getDefaultAdminLayout,
+  normalizeAdminLayout,
+  type AdminLayoutConfig,
+  type SidebarGroupId,
+} from "@/lib/adminLayoutDefaults";
 import { AuditLogPanel } from "@/components/admin/AuditLogPanel";
 import { TravelLoader } from "@/components/TravelLoader";
 import { DashboardPanel } from "@/components/admin/DashboardPanel";
@@ -80,6 +102,7 @@ import { CommandPalette } from "@/components/admin/CommandPalette";
 import { PackagesPanel } from "@/components/admin/PackagesPanel";
 import { UsersPanel } from "@/components/admin/UsersPanel";
 import { ConfirmDeleteModal } from "@/components/admin/ConfirmDeleteModal";
+import { SettingsPanel } from "@/components/admin/SettingsPanel";
 import {
   ENQUIRY_STATUS_STYLE,
   type AdminSection,
@@ -89,6 +112,7 @@ const VALID_SECTIONS: AdminSection[] = [
   "dashboard",
   "enquiries",
   "bookings",
+  "advisor",
   "packages",
   "catalog",
   "destinations",
@@ -96,9 +120,11 @@ const VALID_SECTIONS: AdminSection[] = [
   "pages",
   "layout",
   "cms",
+  "instagram",
   "reviews",
   "users",
   "settings",
+  "profile",
 ];
 
 function isValidSection(v: string | null): v is AdminSection {
@@ -106,7 +132,131 @@ function isValidSection(v: string | null): v is AdminSection {
 }
 
 export default function AdminPage() {
-  const { user, authLoading, openAuthModal, showToast, currency } = useApp();
+  const router = useRouter();
+  const { user, setUser, authLoading, openAuthModal, showToast, currency } = useApp();
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [savingLayout, setSavingLayout] = useState(false);
+  const [adminLayout, setAdminLayout] = useState<AdminLayoutConfig>(() => getDefaultAdminLayout());
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("nimo_sidebar_collapsed");
+      if (raw) setCollapsedGroups(JSON.parse(raw));
+    } catch {}
+  }, []);
+
+  const toggleSidebarGroup = (label: string) => {
+    setCollapsedGroups((prev) => {
+      const next = { ...prev, [label]: !prev[label] };
+      try {
+        window.localStorage.setItem("nimo_sidebar_collapsed", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!profileMenuRef.current?.contains(e.target as Node)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setProfileMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [profileMenuOpen]);
+
+  useEffect(() => {
+    if (!logoutModalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !loggingOut) setLogoutModalOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [logoutModalOpen, loggingOut]);
+
+  useEffect(() => {
+    if (!user || (user.role !== "admin" && user.role !== "agent")) return;
+    fetch("/api/admin/preferences", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.layout) setAdminLayout(normalizeAdminLayout(d.layout));
+      })
+      .catch(() => {});
+  }, [user]);
+
+  const handleSaveAdminLayout = async () => {
+    setSavingLayout(true);
+    try {
+      const res = await fetch("/api/admin/preferences", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ layout: adminLayout }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(d?.error || "Could not save layout", "error");
+        return;
+      }
+      if (d?.layout) setAdminLayout(normalizeAdminLayout(d.layout));
+      setCustomizeOpen(false);
+      showToast("Dashboard & sidebar layout saved!");
+    } catch {
+      showToast("Network error saving layout", "error");
+    } finally {
+      setSavingLayout(false);
+    }
+  };
+
+  const handleResetAdminLayout = async () => {
+    setSavingLayout(true);
+    try {
+      const res = await fetch("/api/admin/preferences", { method: "POST" });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(d?.error || "Could not reset layout", "error");
+        return;
+      }
+      setAdminLayout(d?.layout ? normalizeAdminLayout(d.layout) : getDefaultAdminLayout());
+      showToast("Layout reset to default");
+    } catch {
+      showToast("Network error resetting layout", "error");
+    } finally {
+      setSavingLayout(false);
+    }
+  };
+
+  const handleAdminLogout = async () => {
+    setLoggingOut(true);
+    setProfileMenuOpen(false);
+    try {
+      const res = await fetch("/api/auth/logout", { method: "POST" });
+      if (!res.ok) {
+        showToast("Could not sign out right now", "error");
+        return;
+      }
+      setLogoutModalOpen(false);
+      setUser(null);
+      showToast("Signed out successfully");
+      router.push("/");
+    } catch {
+      showToast("Network error while signing out", "error");
+    } finally {
+      setLoggingOut(false);
+    }
+  };
   const [section, setSectionState] = useState<AdminSection>("dashboard");
 
   const setSection = (next: AdminSection) => {
@@ -151,6 +301,19 @@ export default function AdminPage() {
   const [dbConnected, setDbConnected] = useState<boolean | null>(null);
 
   const [stats, setStats] = useState<any>({});
+  const [integrations, setIntegrations] = useState<{
+    mongodb?: boolean;
+    instagram?: boolean;
+    instagramAppConfigured?: boolean;
+    email?: boolean;
+    emailProvider?: "smtp" | "resend" | "none";
+    jwt?: boolean;
+    ai?: boolean;
+    aiModel?: string;
+  } | null>(null);
+  const [requestedSettingsTab, setRequestedSettingsTab] = useState<
+    "brand" | "pricing" | "integrations" | "system" | null
+  >(null);
   const [pipeline, setPipeline] = useState<Record<string, number>>({});
   const [destBreakdown, setDestBreakdown] = useState<any[]>([]);
   const [packages, setPackages] = useState<any[]>([]);
@@ -254,6 +417,7 @@ export default function AdminPage() {
       if (res.ok) {
         const d = await res.json();
         setDbConnected(Boolean(d?.connected));
+        if (d?.integrations) setIntegrations(d.integrations);
         setStats(d?.stats ?? {});
         setPipeline(d?.pipeline ?? {});
         setDestBreakdown(Array.isArray(d?.destinationBreakdown) ? d.destinationBreakdown : []);
@@ -647,15 +811,18 @@ export default function AdminPage() {
     }
   };
 
-  const navGroups = useMemo<
-    { label: string; items: { id: AdminSection; label: string; icon: any; badge?: number }[] }[]
+  const rawNavGroups = useMemo<
+    Record<
+      SidebarGroupId,
+      { label: string; items: { id: AdminSection; label: string; icon: any; badge?: number }[] }
+    >
   >(
-    () => [
-      {
+    () => ({
+      overview: {
         label: "Overview",
         items: [{ id: "dashboard", label: "Command Center", icon: faGaugeHigh }],
       },
-      {
+      sales: {
         label: "Sales & Operations",
         items: [
           {
@@ -670,9 +837,14 @@ export default function AdminPage() {
             icon: faBriefcase,
             badge: Number(stats?.unpaidBookings) || 0,
           },
+          {
+            id: "advisor",
+            label: "AI Conversations",
+            icon: faWandMagicSparkles,
+          },
         ],
       },
-      {
+      catalog: {
         label: "Catalog & Inventory",
         items: [
           { id: "destinations", label: "Destinations", icon: faGlobe },
@@ -680,26 +852,48 @@ export default function AdminPage() {
           { id: "catalog", label: "Planner Catalog", icon: faHotel },
         ],
       },
-      {
+      content: {
         label: "Website & Content",
         items: [
           { id: "pages", label: "Pages & SEO", icon: faLayerGroup },
           { id: "layout", label: "Header & Footer", icon: faWindowMaximize },
           { id: "media", label: "Media Library", icon: faImages },
           { id: "cms", label: "Blogs & FAQs", icon: faFileLines },
+          { id: "instagram", label: "Instagram Feed", icon: faInstagram },
           { id: "reviews", label: "Reviews & Stories", icon: faStar },
         ],
       },
-      {
+      admin: {
         label: "Administration",
         items: [
           { id: "users", label: "Users & Agents", icon: faUsers },
           { id: "settings", label: "Settings & Cache", icon: faGear },
         ],
       },
-    ],
+    }),
     [stats?.pendingEnquiries, stats?.unpaidBookings]
   );
+
+  const navGroups = useMemo(() => {
+    return adminLayout.sidebarGroups.map((gid) => {
+      const grp = rawNavGroups[gid];
+      const order = adminLayout.sidebarItemOrder[gid] ?? [];
+      const itemMap = new Map(grp.items.map((it) => [it.id, it]));
+      const ordered = [
+        ...order.map((id) => itemMap.get(id as AdminSection)).filter(Boolean),
+        ...grp.items.filter((it) => !order.includes(it.id)),
+      ] as typeof grp.items;
+      return { label: grp.label, items: ordered };
+    });
+  }, [rawNavGroups, adminLayout.sidebarGroups, adminLayout.sidebarItemOrder]);
+
+  const navItemLabels = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const grp of Object.values(rawNavGroups)) {
+      for (const it of grp.items) out[it.id] = it.label;
+    }
+    return out;
+  }, [rawNavGroups]);
 
   const navItems = useMemo(() => navGroups.flatMap((g) => g.items), [navGroups]);
 
@@ -841,14 +1035,18 @@ export default function AdminPage() {
 
   const sidebarContent = (
     <>
-      <div className="flex items-center justify-between border-b border-navy-border px-5 py-5">
-        <div className="flex items-center gap-2.5">
-          <img src="/svg/figma/logo_mark.svg" alt="NIMO-Travels" className="h-7 w-auto" />
+      <div className="flex items-center justify-between border-b border-navy-border px-4 py-3.5">
+        <div className="flex items-center gap-2">
+          <img
+            src="/svg/figma/logo_mark.svg"
+            alt="NIMO-Travels"
+            className="h-6 w-auto brightness-0 invert"
+          />
           <div>
-            <p className="text-base font-extrabold leading-tight">
+            <p className="text-[15px] font-extrabold leading-tight">
               NIMO-<span className="text-primary">Travels</span>
             </p>
-            <p className="text-[10px] uppercase tracking-wider text-white/50">Operations Hub</p>
+            <p className="text-[9px] uppercase tracking-wider text-white/45">Operations Hub</p>
           </div>
         </div>
         <button
@@ -861,53 +1059,84 @@ export default function AdminPage() {
         </button>
       </div>
 
-      <nav className="flex-1 space-y-4 overflow-y-auto p-3.5 text-sm font-medium" aria-label="Admin navigation">
-        {navGroups.map((group) => (
-          <div key={group.label} className="space-y-1">
-            <p className="px-3.5 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-white/40">
-              {group.label}
-            </p>
-            {group.items.map((item) => (
+      <nav className="flex-1 space-y-2 overflow-y-auto px-2.5 py-2.5 text-[13px] font-medium" aria-label="Admin navigation">
+        {navGroups.map((group) => {
+          const isCollapsed = Boolean(collapsedGroups[group.label]) && group.items.every((it) => it.id !== section);
+          const groupBadge = group.items.reduce((s, it) => s + (Number(it.badge) || 0), 0);
+          return (
+            <div key={group.label} className="space-y-0.5">
               <button
-                key={item.id}
                 type="button"
-                onClick={() => {
-                  setSection(item.id);
-                  setMobileNavOpen(false);
-                }}
-                className={`flex min-h-[40px] w-full items-center justify-between rounded-xl px-3.5 py-2 text-left transition ${
-                  section === item.id
-                    ? "bg-primary text-white shadow-pill"
-                    : "text-white/75 hover:bg-white/5 hover:text-white"
-                }`}
+                onClick={() => toggleSidebarGroup(group.label)}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-[0.12em] text-white/40 transition hover:text-white/70"
               >
-                <span className="flex items-center gap-3">
-                  <FontAwesomeIcon icon={item.icon} className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{item.label}</span>
+                <span className="flex items-center gap-1.5">
+                  {group.label}
+                  {isCollapsed && groupBadge > 0 && (
+                    <span className="rounded-full bg-primary/90 px-1.5 py-0 text-[9px] text-white">
+                      {groupBadge}
+                    </span>
+                  )}
                 </span>
-                {(item.badge ?? 0) > 0 && (
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                      section === item.id ? "bg-white/25 text-white" : "bg-primary text-white"
+                <FontAwesomeIcon
+                  icon={faChevronDown}
+                  className={`h-2 w-2 transition-transform ${isCollapsed ? "-rotate-90" : ""}`}
+                  aria-hidden="true"
+                />
+              </button>
+              {!isCollapsed &&
+                group.items.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setSection(item.id);
+                      setMobileNavOpen(false);
+                    }}
+                    className={`flex min-h-[40px] w-full items-center justify-between rounded-lg px-3 py-1.5 text-left transition lg:min-h-[33px] ${
+                      section === item.id
+                        ? "bg-primary font-semibold text-white shadow-sm"
+                        : "text-white/75 hover:bg-white/[0.06] hover:text-white"
                     }`}
                   >
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        ))}
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <FontAwesomeIcon icon={item.icon} className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {(item.badge ?? 0) > 0 && (
+                      <span
+                        className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                          section === item.id ? "bg-white/25 text-white" : "bg-primary text-white"
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                ))}
+            </div>
+          );
+        })}
       </nav>
 
-      <div className="border-t border-navy-border p-3.5">
+      {/* Compact 2-button Footer (Profile & full menu also in top-right bar) */}
+      <div className="grid grid-cols-2 gap-1.5 border-t border-navy-border p-2.5">
         <Link
           href="/"
-          className="flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-xs font-semibold text-white/85 transition hover:bg-white/10"
+          className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-white/5 px-2.5 text-[11px] font-semibold text-white/85 transition hover:bg-white/10 lg:min-h-[34px]"
         >
-          <FontAwesomeIcon icon={faArrowLeft} className="h-3.5 w-3.5" aria-hidden="true" />
-          Back to Storefront
+          <FontAwesomeIcon icon={faArrowLeft} className="h-3 w-3" aria-hidden="true" />
+          Storefront
         </Link>
+        <button
+          type="button"
+          disabled={loggingOut}
+          onClick={() => setLogoutModalOpen(true)}
+          className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-rose-400/25 bg-rose-500/10 px-2.5 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/20 hover:text-white disabled:opacity-60 lg:min-h-[34px]"
+        >
+          <FontAwesomeIcon icon={faRightFromBracket} className="h-3 w-3" aria-hidden="true" />
+          Logout
+        </button>
       </div>
     </>
   );
@@ -962,7 +1191,7 @@ export default function AdminPage() {
   return (
     <div className="flex min-h-screen bg-[#f3f5fa] text-navy">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 flex-col bg-navy text-white lg:flex">
+      <aside className="hidden w-60 shrink-0 flex-col bg-navy text-white lg:flex">
         {sidebarContent}
       </aside>
 
@@ -1029,6 +1258,115 @@ export default function AdminPage() {
               <FontAwesomeIcon icon={faDatabase} className="h-3 w-3" aria-hidden="true" />
               {dbConnected === null ? "Checking..." : dbConnected ? "Atlas Live" : "Offline"}
             </span>
+
+            {user && (
+              <div ref={profileMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setProfileMenuOpen((s) => !s)}
+                  aria-haspopup="menu"
+                  aria-expanded={profileMenuOpen}
+                  className={`inline-flex min-h-[36px] items-center gap-2 rounded-full border bg-white py-1 pl-1.5 pr-3 text-xs font-bold text-navy transition ${
+                    profileMenuOpen
+                      ? "border-primary/60 shadow-sm"
+                      : "border-[#e3e6ee] hover:border-primary/40"
+                  }`}
+                >
+                  {user.avatar ? (
+                    <img
+                      src={user.avatar}
+                      alt={user.name || "User profile"}
+                      className="h-7 w-7 rounded-full object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-peach text-primary">
+                      <FontAwesomeIcon icon={faCircleUser} className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                  )}
+                  <span className="hidden max-w-[120px] truncate sm:inline">
+                    {user.name || "Admin"}
+                  </span>
+                  <FontAwesomeIcon
+                    icon={faChevronDown}
+                    className={`h-2.5 w-2.5 text-muted transition-transform ${
+                      profileMenuOpen ? "rotate-180" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                {profileMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full z-50 mt-2 w-60 overflow-hidden rounded-2xl border border-[#eceef4] bg-white p-1.5 shadow-[0_18px_45px_-12px_rgba(11,16,38,0.22)]"
+                  >
+                    <div className="border-b border-[#f0f2f7] px-3 py-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="truncate text-xs font-extrabold text-navy">
+                          {user.name || "Admin"}
+                        </p>
+                        <span className="rounded-full bg-peach px-2 py-0.5 text-[9px] font-bold uppercase text-primary">
+                          {user.role}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] text-muted">{user.email}</p>
+                    </div>
+
+                    <div className="space-y-0.5 p-1">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          setSection("profile");
+                        }}
+                        className="flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-semibold text-navy transition hover:bg-[#f5f6fb]"
+                      >
+                        <FontAwesomeIcon icon={faCircleUser} className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                        User Profile
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          setCustomizeOpen(true);
+                        }}
+                        className="flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-semibold text-navy transition hover:bg-[#f5f6fb]"
+                      >
+                        <FontAwesomeIcon icon={faLayerGroup} className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+                        Customize Layout
+                      </button>
+                      <Link
+                        href="/"
+                        role="menuitem"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="flex min-h-[38px] items-center gap-2.5 rounded-xl px-2.5 text-xs font-semibold text-navy transition hover:bg-[#f5f6fb]"
+                      >
+                        <FontAwesomeIcon icon={faArrowLeft} className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+                        Back to Storefront
+                      </Link>
+                    </div>
+
+                    <div className="border-t border-[#f0f2f7] p-1">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={loggingOut}
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          setLogoutModalOpen(true);
+                        }}
+                        className="flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-bold text-rose-600 transition hover:bg-rose-50 disabled:opacity-60"
+                      >
+                        <FontAwesomeIcon icon={faRightFromBracket} className="h-3.5 w-3.5" aria-hidden="true" />
+                        {loggingOut ? "Signing out..." : "Logout"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </header>
 
@@ -1047,6 +1385,7 @@ export default function AdminPage() {
               {section === "dashboard" && (
                 <DashboardPanel
                   stats={stats}
+                  integrations={integrations}
                   pipeline={pipeline}
                   totalPipeline={totalPipeline}
                   destBreakdown={destBreakdown}
@@ -1080,12 +1419,20 @@ export default function AdminPage() {
                   onNavigate={(target, opts) => {
                     setSection(target);
                     if (opts?.enqStatus) setEnqFilter(opts.enqStatus);
+                    if (opts?.bkStatus) setBkFilter(opts.bkStatus);
+                    if (opts?.searchQuery !== undefined) setGlobalSearch(opts.searchQuery);
+                    if (opts?.settingsTab) setRequestedSettingsTab(opts.settingsTab);
                   }}
                   onNewPackage={() => {
                     setSection("packages");
                     openCreatePackage();
                   }}
                   onSelectBooking={(b) => setSelectedBk({ ...b })}
+                  onSelectEnquiry={(e) => setSelectedEnq({ ...e })}
+                  onQuickCreate={(kind) => setQuickCreateKind(kind)}
+                  onRefresh={() => loadAll(true)}
+                  layoutConfig={adminLayout}
+                  onOpenCustomize={() => setCustomizeOpen(true)}
                 />
               )}
 
@@ -1275,6 +1622,31 @@ export default function AdminPage() {
                 />
               )}
 
+              {/* ========== INSTAGRAM FEED (HYBRID) ========== */}
+              {section === "advisor" && (
+                <AdvisorLogsPanel
+                  showToast={showToast}
+                  onRequestDelete={(label, onConfirm) => setConfirmDelete({ label, onConfirm })}
+                />
+              )}
+
+              {section === "instagram" && (
+                <InstagramPanel
+                  showToast={showToast}
+                  onRequestDelete={(label, onConfirm) => setConfirmDelete({ label, onConfirm })}
+                  onOpenSettings={() => {
+                    try {
+                      window.localStorage.setItem("nimo_settings_tab", "integrations");
+                      const url = new URL(window.location.href);
+                      url.searchParams.set("tab", "settings");
+                      url.searchParams.set("settings", "integrations");
+                      window.history.replaceState({}, "", url.toString());
+                    } catch {}
+                    setSectionState("settings");
+                  }}
+                />
+              )}
+
               {/* ========== REVIEWS & TESTIMONIALS ========== */}
               {section === "reviews" && (
                 <ReviewsPanel
@@ -1313,146 +1685,29 @@ export default function AdminPage() {
                 />
               )}
 
+              {/* ========== ADMIN USER PROFILE ========== */}
+              {section === "profile" && (
+                <AdminProfilePanel showToast={showToast} />
+              )}
+
               {/* ========== SETTINGS, DYNAMIC PRICING & CACHE ========== */}
               {section === "settings" && (
-                <form onSubmit={handleSaveSettings} className="max-w-5xl space-y-6">
-                  <div>
-                    <h1 className="text-2xl font-extrabold text-navy">Platform Settings &amp; Dynamic Pricing</h1>
-                    <p className="text-xs text-muted">Changes save straight to MongoDB Atlas and update Trip Planner estimates live.</p>
-                  </div>
-
-                  {/* Brand Settings */}
-                  <div className="card-vt space-y-4 p-6">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="text-base font-bold text-navy">Brand, Contact &amp; Billing Details</h2>
-                      {settingsDirty && (
-                        <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold text-amber-700">
-                          Unsaved changes
-                        </span>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <div>
-                        <label htmlFor="set-brand" className="mb-1 block text-xs font-bold text-navy">Brand Name</label>
-                        <input id="set-brand" value={brandSettings.brandName} onChange={(e) => { setBrandSettings({ ...brandSettings, brandName: e.target.value }); setSettingsDirty(true); }} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
-                      </div>
-                      <div>
-                        <label htmlFor="set-currency" className="mb-1 block text-xs font-bold text-navy">Base Currency</label>
-                        <select id="set-currency" value={brandSettings.baseCurrency} onChange={(e) => { setBrandSettings({ ...brandSettings, baseCurrency: e.target.value }); setSettingsDirty(true); }} className="w-full rounded-xl border border-[#e3e6ee] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-primary">
-                          <option value="INR">INR (₹)</option>
-                          <option value="USD">USD ($)</option>
-                          <option value="AED">AED</option>
-                          <option value="EUR">EUR (€)</option>
-                          <option value="GBP">GBP (£)</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label htmlFor="set-email" className="mb-1 block text-xs font-bold text-navy">Support Email</label>
-                        <input id="set-email" value={brandSettings.contactEmail} onChange={(e) => { setBrandSettings({ ...brandSettings, contactEmail: e.target.value }); setSettingsDirty(true); }} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
-                      </div>
-                      <div>
-                        <label htmlFor="set-phone" className="mb-1 block text-xs font-bold text-navy">Support Phone</label>
-                        <input id="set-phone" value={brandSettings.contactPhone} onChange={(e) => { setBrandSettings({ ...brandSettings, contactPhone: e.target.value }); setSettingsDirty(true); }} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
-                      </div>
-                      <div>
-                        <label htmlFor="set-whatsapp" className="mb-1 block text-xs font-bold text-navy">WhatsApp Number</label>
-                        <input id="set-whatsapp" placeholder="+91 98765 43210" value={brandSettings.whatsappNumber} onChange={(e) => { setBrandSettings({ ...brandSettings, whatsappNumber: e.target.value }); setSettingsDirty(true); }} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
-                      </div>
-                      <div>
-                        <label htmlFor="set-siteurl" className="mb-1 block text-xs font-bold text-navy">Canonical Site URL</label>
-                        <input id="set-siteurl" placeholder="https://nimotravels.com" value={brandSettings.siteUrl} onChange={(e) => { setBrandSettings({ ...brandSettings, siteUrl: e.target.value }); setSettingsDirty(true); }} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
-                      </div>
-                      <div>
-                        <label htmlFor="set-gst" className="mb-1 block text-xs font-bold text-navy">GST / Tax ID (for Vouchers)</label>
-                        <input id="set-gst" placeholder="07AAAAA0000A1Z5" value={brandSettings.gstNumber} onChange={(e) => { setBrandSettings({ ...brandSettings, gstNumber: e.target.value }); setSettingsDirty(true); }} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
-                      </div>
-                      <div>
-                        <label htmlFor="set-invfooter" className="mb-1 block text-xs font-bold text-navy">Voucher / Invoice Footer Note</label>
-                        <input id="set-invfooter" placeholder="Subject to New Delhi jurisdiction." value={brandSettings.invoiceFooter} onChange={(e) => { setBrandSettings({ ...brandSettings, invoiceFooter: e.target.value }); setSettingsDirty(true); }} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Dynamic Trip Planner Pricing Rules & Simulator */}
-                  <PricingEnginePanel
-                    pricingConfig={pricingConfig}
-                    setPricingConfig={setPricingConfig}
-                    currency={currency}
-                    saving={savingSettings}
-                    onSave={() => {
-                      const fakeEvent = { preventDefault: () => {} } as React.FormEvent;
-                      handleSaveSettings(fakeEvent);
-                    }}
-                  />
-
-                  {/* Base Markups & Weighted Pax Multipliers */}
-                  <div className="card-vt space-y-5 p-6">
-                    <div>
-                      <h2 className="text-base font-bold text-navy">Base Markups, Tax &amp; Pax Weights</h2>
-                      <p className="text-xs text-muted">
-                        Applied before conditional rules and guardrails.
-                      </p>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                      <div>
-                        <label htmlFor="pr-base" className="mb-1 block text-xs font-bold text-navy">Default Base / Day (INR)</label>
-                        <input id="pr-base" type="number" min={0} value={pricingConfig.defaultBasePerNight} onChange={(e) => setPricingConfig({ ...pricingConfig, defaultBasePerNight: Math.max(0, Number(e.target.value) || 0) })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-sm outline-none focus:border-primary" />
-                        <p className="mt-0.5 text-[10px] text-muted">0 = show ₹0 until items are added</p>
-                      </div>
-                      <div>
-                        <label htmlFor="pr-tax" className="mb-1 block text-xs font-bold text-navy">Tax / GST (%)</label>
-                        <input id="pr-tax" type="number" min={0} max={50} step={1} value={Math.round(pricingConfig.taxPercent)} onChange={(e) => setPricingConfig({ ...pricingConfig, taxPercent: Math.max(0, Math.round(Number(e.target.value) || 0)) })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-sm outline-none focus:border-primary" />
-                      </div>
-                      <div>
-                        <label htmlFor="pr-hotel-m" className="mb-1 block text-xs font-bold text-navy">Hotel Markup (%)</label>
-                        <input id="pr-hotel-m" type="number" min={0} max={100} step={1} value={Math.round(pricingConfig.hotelMarkupPercent)} onChange={(e) => setPricingConfig({ ...pricingConfig, hotelMarkupPercent: Math.max(0, Math.round(Number(e.target.value) || 0)) })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-sm outline-none focus:border-primary" />
-                      </div>
-                      <div>
-                        <label htmlFor="pr-act-m" className="mb-1 block text-xs font-bold text-navy">Activity Markup (%)</label>
-                        <input id="pr-act-m" type="number" min={0} max={100} step={1} value={Math.round(pricingConfig.activityMarkupPercent)} onChange={(e) => setPricingConfig({ ...pricingConfig, activityMarkupPercent: Math.max(0, Math.round(Number(e.target.value) || 0)) })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-sm outline-none focus:border-primary" />
-                      </div>
-                      <div>
-                        <label htmlFor="pr-tr-m" className="mb-1 block text-xs font-bold text-navy">Transfer Markup (%)</label>
-                        <input id="pr-tr-m" type="number" min={0} max={100} step={1} value={Math.round(pricingConfig.transferMarkupPercent)} onChange={(e) => setPricingConfig({ ...pricingConfig, transferMarkupPercent: Math.max(0, Math.round(Number(e.target.value) || 0)) })} className="w-full rounded-xl border border-[#e3e6ee] px-3.5 py-2 text-sm outline-none focus:border-primary" />
-                      </div>
-                    </div>
-
-                    <div className="border-t border-[#f0f2f7] pt-4">
-                      <p className="mb-3 text-xs font-bold uppercase tracking-wide text-muted">Activity Pax Price Share (Whole Numbers: 100% = Full Price)</p>
-                      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                        <div>
-                          <label htmlFor="pr-adult" className="mb-1 block text-xs font-bold text-navy">Adult (%)</label>
-                          <input id="pr-adult" type="number" min={0} max={500} step={1} value={Math.round((pricingConfig.adultMultiplier ?? 1) * 100)} onChange={(e) => setPricingConfig({ ...pricingConfig, adultMultiplier: Math.max(0, Math.round(Number(e.target.value) || 0)) / 100 })} className="w-full rounded-xl border border-[#e3e6ee] px-3 py-2 text-sm outline-none focus:border-primary" />
-                        </div>
-                        <div>
-                          <label htmlFor="pr-child" className="mb-1 block text-xs font-bold text-navy">Child (%)</label>
-                          <input id="pr-child" type="number" min={0} max={500} step={1} value={Math.round((pricingConfig.childMultiplier ?? 0.5) * 100)} onChange={(e) => setPricingConfig({ ...pricingConfig, childMultiplier: Math.max(0, Math.round(Number(e.target.value) || 0)) / 100 })} className="w-full rounded-xl border border-[#e3e6ee] px-3 py-2 text-sm outline-none focus:border-primary" />
-                        </div>
-                        <div>
-                          <label htmlFor="pr-senior" className="mb-1 block text-xs font-bold text-navy">Senior (%)</label>
-                          <input id="pr-senior" type="number" min={0} max={500} step={1} value={Math.round((pricingConfig.seniorMultiplier ?? 0.85) * 100)} onChange={(e) => setPricingConfig({ ...pricingConfig, seniorMultiplier: Math.max(0, Math.round(Number(e.target.value) || 0)) / 100 })} className="w-full rounded-xl border border-[#e3e6ee] px-3 py-2 text-sm outline-none focus:border-primary" />
-                        </div>
-                        <div>
-                          <label htmlFor="pr-infant" className="mb-1 block text-xs font-bold text-navy">Infant (%)</label>
-                          <input id="pr-infant" type="number" min={0} max={500} step={1} value={Math.round((pricingConfig.infantMultiplier ?? 0) * 100)} onChange={(e) => setPricingConfig({ ...pricingConfig, infantMultiplier: Math.max(0, Math.round(Number(e.target.value) || 0)) / 100 })} className="w-full rounded-xl border border-[#e3e6ee] px-3 py-2 text-sm outline-none focus:border-primary" />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap gap-3">
-                    <button type="submit" disabled={savingSettings} className="btn-primary text-xs">
-                      {savingSettings ? "Saving..." : "Save Settings & Pricing Rules"}
-                    </button>
-                    <button type="button" onClick={handleRefreshCache} className="btn-outline text-xs">
-                      <FontAwesomeIcon icon={faRotate} className="h-3.5 w-3.5" aria-hidden="true" />
-                      Purge ISR &amp; Tag Cache
-                    </button>
-                  </div>
-
-                  <AuditLogPanel />
-                </form>
+                <SettingsPanel
+                  brandSettings={brandSettings}
+                  setBrandSettings={setBrandSettings}
+                  settingsDirty={settingsDirty}
+                  setSettingsDirty={setSettingsDirty}
+                  pricingConfig={pricingConfig}
+                  setPricingConfig={setPricingConfig}
+                  currency={currency}
+                  savingSettings={savingSettings}
+                  onSave={handleSaveSettings}
+                  onRefreshCache={handleRefreshCache}
+                  showToast={showToast}
+                  onOpenInstagram={() => setSection("instagram")}
+                  requestedTab={requestedSettingsTab}
+                  onRequestedTabHandled={() => setRequestedSettingsTab(null)}
+                />
               )}
             </>
           )}
@@ -1543,6 +1798,54 @@ export default function AdminPage() {
                       <span className="mt-0.5 block text-muted">No phone provided</span>
                     )}
                   </div>
+                </div>
+
+                {/* Quick Contact Actions: Call | Email | WhatsApp Client */}
+                <div className="mt-3.5 flex flex-wrap gap-2 border-t border-[#e6e9f2] pt-3">
+                  {selectedEnq.customerPhone && (
+                    <a
+                      href={`tel:${String(selectedEnq.customerPhone).replace(/\s+/g, "")}`}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#e3e6ee] bg-white px-3.5 text-[11px] font-bold text-navy hover:border-primary hover:text-primary"
+                    >
+                      <FontAwesomeIcon icon={faPhone} className="h-3 w-3" aria-hidden="true" />
+                      Call
+                    </a>
+                  )}
+                  {selectedEnq.customerEmail && (
+                    <a
+                      href={`mailto:${selectedEnq.customerEmail}?subject=${encodeURIComponent(
+                        `Regarding your NIMO-Travels enquiry ${selectedEnq.referenceCode || ""}`
+                      )}`}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#e3e6ee] bg-white px-3.5 text-[11px] font-bold text-navy hover:border-blue-400 hover:text-blue-700"
+                    >
+                      <FontAwesomeIcon icon={faEnvelope} className="h-3 w-3" aria-hidden="true" />
+                      Email
+                    </a>
+                  )}
+                  {(() => {
+                    const waHref = buildWhatsAppUrl(
+                      selectedEnq.customerPhone,
+                      formatClientWhatsAppMessage({
+                        customerName: selectedEnq.customerName,
+                        kind: "enquiry",
+                        referenceCode: selectedEnq.referenceCode,
+                        title: selectedEnq.title,
+                        status: selectedEnq.status,
+                      })
+                    );
+                    if (!waHref) return null;
+                    return (
+                      <a
+                        href={waHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#16a34a] px-3.5 text-[11px] font-bold text-white shadow-sm transition hover:bg-[#15803d]"
+                      >
+                        <FontAwesomeIcon icon={faWhatsapp} className="h-3.5 w-3.5" aria-hidden="true" />
+                        WhatsApp Client
+                      </a>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -1790,6 +2093,54 @@ export default function AdminPage() {
                     )}
                   </div>
                 </div>
+
+                {/* Quick Contact Actions: Call | Email | WhatsApp Client */}
+                <div className="mt-3.5 flex flex-wrap gap-2 border-t border-[#e6e9f2] pt-3">
+                  {selectedBk.customerPhone && (
+                    <a
+                      href={`tel:${String(selectedBk.customerPhone).replace(/\s+/g, "")}`}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#e3e6ee] bg-white px-3.5 text-[11px] font-bold text-navy hover:border-primary hover:text-primary"
+                    >
+                      <FontAwesomeIcon icon={faPhone} className="h-3 w-3" aria-hidden="true" />
+                      Call
+                    </a>
+                  )}
+                  {selectedBk.customerEmail && (
+                    <a
+                      href={`mailto:${selectedBk.customerEmail}?subject=${encodeURIComponent(
+                        `Regarding your NIMO-Travels booking ${selectedBk.referenceCode || ""}`
+                      )}`}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#e3e6ee] bg-white px-3.5 text-[11px] font-bold text-navy hover:border-blue-400 hover:text-blue-700"
+                    >
+                      <FontAwesomeIcon icon={faEnvelope} className="h-3 w-3" aria-hidden="true" />
+                      Email
+                    </a>
+                  )}
+                  {(() => {
+                    const waHref = buildWhatsAppUrl(
+                      selectedBk.customerPhone,
+                      formatClientWhatsAppMessage({
+                        customerName: selectedBk.customerName,
+                        kind: "booking",
+                        referenceCode: selectedBk.referenceCode,
+                        title: selectedBk.title,
+                        status: selectedBk.status,
+                      })
+                    );
+                    if (!waHref) return null;
+                    return (
+                      <a
+                        href={waHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#16a34a] px-3.5 text-[11px] font-bold text-white shadow-sm transition hover:bg-[#15803d]"
+                      >
+                        <FontAwesomeIcon icon={faWhatsapp} className="h-3.5 w-3.5" aria-hidden="true" />
+                        WhatsApp Client
+                      </a>
+                    );
+                  })()}
+                </div>
               </div>
 
               {/* Financial Summary */}
@@ -2035,6 +2386,17 @@ export default function AdminPage() {
       />
 
       {/* P0 Safety: Delete Confirmation Modal */}
+      <CustomizeDashboardDrawer
+        open={customizeOpen}
+        layout={adminLayout}
+        itemLabels={navItemLabels}
+        saving={savingLayout}
+        onChange={setAdminLayout}
+        onSave={() => void handleSaveAdminLayout()}
+        onReset={() => void handleResetAdminLayout()}
+        onClose={() => setCustomizeOpen(false)}
+      />
+
       {confirmDelete && (
         <ConfirmDeleteModal
           label={confirmDelete.label}
@@ -2045,6 +2407,51 @@ export default function AdminPage() {
             await fn();
           }}
         />
+      )}
+
+      {/* Logout Confirmation Modal */}
+      {logoutModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm Logout"
+          onClick={() => !loggingOut && setLogoutModalOpen(false)}
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm overflow-hidden rounded-3xl bg-white p-6 text-center shadow-2xl"
+          >
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+              <FontAwesomeIcon icon={faRightFromBracket} className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <h2 className="mt-4 text-lg font-extrabold text-navy">Sign out of Admin?</h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-muted">
+              You are currently signed in as{" "}
+              <strong className="text-navy">{user?.email || user?.name || "Admin"}</strong>. Make sure
+              any unsaved changes are saved before logging out.
+            </p>
+            <div className="mt-6 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={() => setLogoutModalOpen(false)}
+                className="min-h-[42px] rounded-full border border-[#e3e6ee] bg-white px-4 text-xs font-bold text-navy transition hover:bg-[#f6f7fb] disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={() => void handleAdminLogout()}
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full bg-rose-600 px-4 text-xs font-bold text-white shadow-sm transition hover:bg-rose-700 disabled:opacity-60"
+              >
+                <FontAwesomeIcon icon={faRightFromBracket} className="h-3 w-3" aria-hidden="true" />
+                {loggingOut ? "Signing out..." : "Yes, Logout"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -28,6 +28,10 @@ export interface HeaderConfig {
 export interface FooterConfig {
   showReviewStripOnHome: boolean;
   showCurrency: boolean;
+  showNewsletter: boolean;
+  newsletterTitle: string;
+  newsletterSubtitle: string;
+  showTrustStrip: boolean;
   reviewTitle: string;
   reviewSubtitle: string;
   googleRating: string;
@@ -38,6 +42,8 @@ export interface FooterConfig {
   bio: string;
   col1Title: string;
   col1Links: NavLinkItem[];
+  destinationsTitle: string;
+  destinationsLinks: NavLinkItem[];
   col2Title: string;
   col2Links: NavLinkItem[];
   socialTitle: string;
@@ -52,6 +58,7 @@ export interface FooterConfig {
   address: string;
   phone: string;
   email: string;
+  whatsappNumber: string;
   copyrightText: string;
   legalLinks: NavLinkItem[];
 }
@@ -122,6 +129,10 @@ export const DEFAULT_HEADER_CONFIG: HeaderConfig = {
 export const DEFAULT_FOOTER_CONFIG: FooterConfig = {
   showReviewStripOnHome: true,
   showCurrency: true,
+  showNewsletter: true,
+  newsletterTitle: "Get Exclusive Holiday Deals",
+  newsletterSubtitle: "Handpicked offers & new itineraries — no spam.",
+  showTrustStrip: true,
   reviewTitle: "Our Customers Love",
   reviewSubtitle: "Loved by travelers & industry partners across the world",
   googleRating: "4.7/5.0",
@@ -135,40 +146,48 @@ export const DEFAULT_FOOTER_CONFIG: FooterConfig = {
   ],
   logoUrl: "/svg/figma/logo_mark.svg",
   brandName: "NIMO-Travels",
-  bio: "NIMO-Travels is India's leading online travel company that delivers tailor-made international holidays. NIMO-Travels aims to change the customer experience so they can explore destinations at their own pace with completely customized tour packages. Our unique matching algorithm and price comparison engine ensures that travelers build their itinerary completely suited to their tastes and at the best online prices. Over the years, we have helped 20,000+ happy travelers explore their dream international holiday destinations with 24×7 concierge support and verified global partners.",
-  col1Title: "NIMO-Travels",
+  bio: "Tailor-made international holidays crafted around your vibe and budget. Trusted by 20,000+ happy travelers with 24×7 concierge support and verified global partners.",
+  col1Title: "Company",
   col1Links: [
     { label: "About Us", href: "/about" },
     { label: "Our Team", href: "/about" },
     { label: "Careers", href: "/contact" },
-    { label: "Reviews", href: "/testimonials" },
     { label: "Travelogs", href: "/blogs" },
-    { label: "Site Map", href: "/sitemap.xml" },
-    { label: "FAQ's", href: "/faqs" },
-    { label: "Admin Console", href: "/admin" },
+    { label: "Reviews", href: "/testimonials" },
     { label: "Testimonials", href: "/testimonials" },
+  ],
+  destinationsTitle: "Destinations",
+  destinationsLinks: [
+    { label: "Bali Tours", href: "/packages?destination=bali" },
+    { label: "Dubai Holidays", href: "/packages?destination=dubai" },
+    { label: "Maldives Escape", href: "/packages?destination=maldives" },
+    { label: "Europe Packages", href: "/packages?destination=europe" },
+    { label: "Thailand Trips", href: "/packages?destination=thailand" },
   ],
   col2Title: "Support",
   col2Links: [
-    { label: "FAQ's", href: "/faqs" },
+    { label: "FAQs", href: "/faqs" },
     { label: "Contact Us", href: "/contact" },
-    { label: "Plan Trip", href: "/plan-trip" },
+    { label: "Plan Custom Trip", href: "/plan-trip" },
+    { label: "Terms of Use", href: "/faqs" },
+    { label: "Privacy Policy", href: "/faqs" },
   ],
   socialTitle: "Connect With Us",
   socialLinks: {
     linkedin: "#",
     facebook: "#",
-    instagram: "#",
+    instagram: "https://www.instagram.com/ashish_sharma_lara/",
     twitter: "",
-    youtube: "",
+    youtube: "#",
   },
-  contactTitle: "Contact",
+  contactTitle: "Contact & Social",
   address: "Connaught Place, New Delhi, India",
   phone: "+91 12345 78901",
   email: "info@nimotravels.com",
-  copyrightText: "© Copyright NIMO-Travels 2025, All Right Reserved.",
+  whatsappNumber: "",
+  copyrightText: "© {year} NIMO-Travels. All rights reserved.",
   legalLinks: [
-    { label: "Terms Of Use", href: "/faqs" },
+    { label: "Terms of Use", href: "/faqs" },
     { label: "Privacy Policy", href: "/faqs" },
   ],
 };
@@ -226,6 +245,10 @@ export function normalizeSiteLayout(rawHeader?: any, rawFooter?: any): SiteLayou
     footer: {
       showReviewStripOnHome: f.showReviewStripOnHome !== false,
       showCurrency: f.showCurrency !== false,
+      showNewsletter: f.showNewsletter !== false,
+      newsletterTitle: String(f.newsletterTitle ?? def.footer.newsletterTitle),
+      newsletterSubtitle: String(f.newsletterSubtitle ?? def.footer.newsletterSubtitle),
+      showTrustStrip: f.showTrustStrip !== false,
       reviewTitle: String(f.reviewTitle ?? def.footer.reviewTitle),
       reviewSubtitle: String(f.reviewSubtitle ?? def.footer.reviewSubtitle),
       googleRating: String(f.googleRating ?? def.footer.googleRating),
@@ -238,6 +261,8 @@ export function normalizeSiteLayout(rawHeader?: any, rawFooter?: any): SiteLayou
       bio: String(f.bio ?? def.footer.bio),
       col1Title: String(f.col1Title ?? def.footer.col1Title),
       col1Links: normLinks(f.col1Links, def.footer.col1Links),
+      destinationsTitle: String(f.destinationsTitle ?? def.footer.destinationsTitle),
+      destinationsLinks: normLinks(f.destinationsLinks, def.footer.destinationsLinks),
       col2Title: String(f.col2Title ?? def.footer.col2Title),
       col2Links: normLinks(f.col2Links, def.footer.col2Links),
       socialTitle: String(f.socialTitle ?? def.footer.socialTitle),
@@ -252,6 +277,7 @@ export function normalizeSiteLayout(rawHeader?: any, rawFooter?: any): SiteLayou
       address: String(f.address ?? def.footer.address),
       phone: String(f.phone ?? def.footer.phone),
       email: String(f.email ?? def.footer.email),
+      whatsappNumber: String(f.whatsappNumber ?? def.footer.whatsappNumber),
       copyrightText: String(f.copyrightText ?? def.footer.copyrightText),
       legalLinks: normLinks(f.legalLinks, def.footer.legalLinks),
     },

@@ -11,31 +11,38 @@ import {
   faGear,
   faPlus,
   faSpinner,
+  faLock,
 } from "@fortawesome/free-solid-svg-icons";
 import { useApp } from "@/components/AppProvider";
 import type { CurrencyCode } from "@/lib/utils";
 
 export default function MyProfilePage() {
-  const { user, setUser, currency, setCurrency, openAuthModal, showToast } = useApp();
+  const { user, authLoading, setUser, currency, setCurrency, openAuthModal, showToast } = useApp();
   const [activeTab, setActiveTab] = useState<"info" | "travellers" | "preferences">("info");
-  const [name, setName] = useState(user?.name || "Ajay Khanna");
-  const [email, setEmail] = useState(user?.email || "ajay.khanna@nimotravels.com");
-  const [phone, setPhone] = useState("+91 98765 43210");
-  const [location, setLocation] = useState("New Delhi, India");
-  const [avatarUrl, setAvatarUrl] = useState(user?.avatar || "/images/figma/raw_13.jpeg");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [location, setLocation] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
-  const [travellers, setTravellers] = useState([
-    { fullName: "Ajay Khanna", type: "Adult", passport: "N8472910" },
-    { fullName: "Meera Khanna", type: "Adult", passport: "N8472911" },
-  ]);
+  const [travellers, setTravellers] = useState<{ fullName: string; type: string; passport: string }[]>([]);
   const [newName, setNewName] = useState("");
   const [newPassport, setNewPassport] = useState("");
 
   useEffect(() => {
-    if (user?.name) setName(user.name);
-    if (user?.email) setEmail(user.email);
-    if (user?.avatar) setAvatarUrl(user.avatar);
+    if (!user) {
+      setName("");
+      setEmail("");
+      setPhone("");
+      setLocation("");
+      setAvatarUrl("");
+      setTravellers([]);
+      return;
+    }
+    setName(user.name || "");
+    setEmail(user.email || "");
+    setAvatarUrl(user.avatar || "");
   }, [user]);
 
   const handleAvatarUpload = async (file: File) => {
@@ -79,6 +86,30 @@ export default function MyProfilePage() {
     setNewPassport("");
     showToast("Saved traveller added!");
   };
+
+  if (!authLoading && !user) {
+    return (
+      <div className="flex min-h-[70vh] items-center justify-center bg-[#f8f9fc] px-4 py-16">
+        <div className="card-vt w-full max-w-md p-8 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-peach text-primary">
+            <FontAwesomeIcon icon={faLock} className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <h1 className="mt-4 text-2xl font-extrabold text-navy">Sign in to view your profile</h1>
+          <p className="mt-2 text-xs text-muted">
+            Please log in or create an account to manage your personal details, saved travellers, and preferences.
+          </p>
+          <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
+            <button type="button" onClick={() => openAuthModal("login")} className="btn-primary flex-1 py-2.5 text-sm">
+              Login
+            </button>
+            <button type="button" onClick={() => openAuthModal("signup")} className="btn-outline flex-1 py-2.5 text-sm">
+              Sign Up
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-[80vh] bg-[#f8f9fc] pb-16">

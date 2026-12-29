@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { requireAdminSession } from "@/lib/adminAuth";
-import { Package, Booking, Enquiry, User, Destination, Blog, Faq } from "@/models";
+import { Package, Booking, Enquiry, User, Destination, Blog, Faq, Setting } from "@/models";
 
 const LIST_LIMIT = 500;
 
@@ -30,6 +30,7 @@ export async function GET() {
       destinations,
       blogs,
       faqs,
+      igSetting,
     ] = await Promise.all([
       Package.countDocuments(),
       Booking.countDocuments(),
@@ -68,6 +69,11 @@ export async function GET() {
       Destination.find().sort({ displayOrder: 1 }).limit(LIST_LIMIT).lean(),
       Blog.find().sort({ createdAt: -1 }).limit(LIST_LIMIT).lean(),
       Faq.find().sort({ displayOrder: 1 }).limit(LIST_LIMIT).lean(),
+      Setting.findOne({ key: "global" })
+        .select(
+          "emailProvider smtpHost smtpUser aiModel aiEnabled +instagramAccessToken +instagramAppId +instagramAppSecret +resendApiKey +smtpPass +geminiApiKey"
+        )
+        .lean(),
     ]);
 
     const totalRevenue = Number(bookingAgg?.[0]?.totalRevenue) || 0;
@@ -95,15 +101,71 @@ export async function GET() {
         : 0;
 
     const destinationBreakdown = (destPkgAgg as { _id?: string; packages?: number }[]).map(
-      (d) => ({
-        name: d?._id || "Other",
-        packages: Number(d?.packages) || 0,
-        revenue: 0,
-      })
+      (d) => {
+        const destName = String(d?._id || "Other");
+        const needle = destName.toLowerCase();
+        const rev = (Array.isArray(bookings) ? bookings : []).reduce((sum, b: any) => {
+          const hay = `${b?.title ?? ""} ${b?.routeSummary ?? ""} ${b?.subtitle ?? ""}`.toLowerCase();
+          return needle !== "other" && hay.includes(needle)
+            ? sum + (Number(b?.totalPriceBase) || 0)
+            : sum;
+        }, 0);
+        return {
+          name: destName,
+          packages: Number(d?.packages) || 0,
+          revenue: rev,
+        };
+      }
     );
+
+    const hasIgToken =
+      Boolean((igSetting as any)?.instagramAccessToken) ||
+      Boolean(process.env.INSTAGRAM_ACCESS_TOKEN?.trim());
+    const hasIgApp =
+      Boolean((igSetting as any)?.instagramAppId && (igSetting as any)?.instagramAppSecret) ||
+      Boolean(process.env.INSTAGRAM_APP_ID?.trim() && process.env.INSTAGRAM_APP_SECRET?.trim());
+    const hasResendEnv = Boolean(process.env.RESEND_API_KEY?.trim());
+    const dbEmailProvider = String((igSetting as any)?.emailProvider ?? "none");
+    const smtpReady = Boolean(
+      dbEmailProvider === "smtp" &&
+        (igSetting as any)?.smtpHost &&
+        (igSetting as any)?.smtpUser &&
+        (igSetting as any)?.smtpPass
+    );
+    const resendReady = Boolean(
+      (dbEmailProvider === "resend" && ((igSetting as any)?.resendApiKey || hasResendEnv)) ||
+        (dbEmailProvider !== "smtp" && hasResendEnv)
+    );
+    const hasEmail = smtpReady || resendReady;
+    const emailProvider: "smtp" | "resend" | "none" = smtpReady
+      ? "smtp"
+      : resendReady
+      ? "resend"
+      : dbEmailProvider === "smtp" || dbEmailProvider === "resend"
+      ? (dbEmailProvider as "smtp" | "resend")
+      : "none";
+    const hasJwt = Boolean(
+      process.env.JWT_SECRET?.trim() && process.env.JWT_SECRET.trim().length >= 16
+    );
+    const hasAi = Boolean(
+      (igSetting as any)?.geminiApiKey ||
+        process.env.GEMINI_API_KEY?.trim() ||
+        process.env.GOOGLE_API_KEY?.trim()
+    );
+    const aiModel = String((igSetting as any)?.aiModel || "gemini-3.8-flash");
 
     return NextResponse.json({
       connected: true,
+      integrations: {
+        mongodb: true,
+        instagram: hasIgToken,
+        instagramAppConfigured: hasIgApp,
+        email: hasEmail,
+        emailProvider,
+        jwt: hasJwt,
+        ai: hasAi,
+        aiModel,
+      },
       stats: {
         packages: packagesCount,
         bookings: bookingsCount,
@@ -133,6 +195,22 @@ export async function GET() {
   } catch {
     return NextResponse.json({
       connected: false,
+      integrations: {
+        mongodb: false,
+        instagram: Boolean(process.env.INSTAGRAM_ACCESS_TOKEN?.trim()),
+        instagramAppConfigured: Boolean(
+          process.env.INSTAGRAM_APP_ID?.trim() && process.env.INSTAGRAM_APP_SECRET?.trim()
+        ),
+        email: Boolean(process.env.RESEND_API_KEY?.trim()),
+        emailProvider: process.env.RESEND_API_KEY?.trim() ? "resend" : "none",
+        jwt: Boolean(
+          process.env.JWT_SECRET?.trim() && process.env.JWT_SECRET.trim().length >= 16
+        ),
+        ai: Boolean(
+          process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim()
+        ),
+        aiModel: "gemini-3.8-flash",
+      },
       stats: {
         packages: 0,
         bookings: 0,

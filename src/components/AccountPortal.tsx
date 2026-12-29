@@ -19,6 +19,7 @@ import {
   faFilePdf,
   faMap,
   faPaperPlane,
+  faLock,
 } from "@fortawesome/free-solid-svg-icons";
 import { Price } from "@/components/Price";
 import { exportDetailPdf, formatMoneyForExport } from "@/lib/exportData";
@@ -109,10 +110,10 @@ export function AccountPortal({
   mode: "bookings" | "enquiries";
   initialItems: any[];
 }) {
-  const { showToast } = useApp();
+  const { user, authLoading, openAuthModal, showToast } = useApp();
   const items = useMemo(
-    () => (initialItems?.length > 0 ? initialItems : mode === "bookings" ? DEMO_BOOKINGS : DEMO_ENQUIRIES),
-    [initialItems, mode]
+    () => (Array.isArray(initialItems) ? initialItems : []),
+    [initialItems]
   );
   const [statusTab, setStatusTab] = useState<string>(mode === "bookings" ? "upcoming" : "all");
   const [selected, setSelected] = useState<any | null>(null);
@@ -170,6 +171,32 @@ export function AccountPortal({
     setMsgText("");
     showToast("Message sent to your travel expert!");
   };
+
+  if (!authLoading && !user) {
+    return (
+      <div className="flex min-h-[70vh] items-center justify-center bg-[#f8f9fc] px-4 py-16">
+        <div className="card-vt w-full max-w-md p-8 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-peach text-primary">
+            <FontAwesomeIcon icon={faLock} className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <h1 className="mt-4 text-2xl font-extrabold text-navy">
+            Sign in to view {mode === "bookings" ? "My Bookings" : "My Enquiries"}
+          </h1>
+          <p className="mt-2 text-xs text-muted">
+            Log in with the email you used while booking or submitting an enquiry to access your trips and vouchers.
+          </p>
+          <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
+            <button type="button" onClick={() => openAuthModal("login")} className="btn-primary flex-1 py-2.5 text-sm">
+              Login
+            </button>
+            <button type="button" onClick={() => openAuthModal("signup")} className="btn-outline flex-1 py-2.5 text-sm">
+              Sign Up
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-[75vh] bg-[#f8f9fc] pb-16">
@@ -271,7 +298,33 @@ export function AccountPortal({
                     ? "bg-red-50 text-red-700 border-red-200"
                     : "bg-amber-50 text-amber-700 border-amber-200";
 
-                return (
+                if (!authLoading && !user) {
+    return (
+      <div className="flex min-h-[70vh] items-center justify-center bg-[#f8f9fc] px-4 py-16">
+        <div className="card-vt w-full max-w-md p-8 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-peach text-primary">
+            <FontAwesomeIcon icon={faLock} className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <h1 className="mt-4 text-2xl font-extrabold text-navy">
+            Sign in to view {mode === "bookings" ? "My Bookings" : "My Enquiries"}
+          </h1>
+          <p className="mt-2 text-xs text-muted">
+            Log in with the email you used while booking or submitting an enquiry to access your trips and vouchers.
+          </p>
+          <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
+            <button type="button" onClick={() => openAuthModal("login")} className="btn-primary flex-1 py-2.5 text-sm">
+              Login
+            </button>
+            <button type="button" onClick={() => openAuthModal("signup")} className="btn-outline flex-1 py-2.5 text-sm">
+              Sign Up
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
                   <div key={item._id || item.referenceCode} className="card-vt grid grid-cols-1 overflow-hidden md:grid-cols-12">
                     <div className="md:col-span-4">
                       <img
